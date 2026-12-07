@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# 第 9 章编译级验证：00-env 自检 + 示例 01–08 全链 make + 09-netfilter-go（内核 6.6+ 门禁）
-# + exercises 三项课后练习逐项 make 汇总。
+# 第 9 章编译级验证：00-env 自检 + 示例 01–08 全链 make + 09-netfilter-go（内核 6.6+ 门禁）+ exercises 三项课后练习逐项 make。
 # 无特权可执行；退出码 0=无 FAIL，1=存在 FAIL（WARN/SKIP 不算失败，需人工复验）。
 # 安全警告：加载未经验证的 eBPF 程序会影响系统行为——本脚本只编译不加载。
 
