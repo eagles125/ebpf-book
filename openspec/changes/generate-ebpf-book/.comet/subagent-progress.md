@@ -4,7 +4,7 @@
 
 - Plan: docs/superpowers/plans/2026-11-08-chapter09-retrofit-teaching.md(7 任务,base c37b5f6;免设计文档——用户 2026-11-08 拍板「先看总体规划」后「请继续」按建议推进;comet plan 指针已切换)
 - 工作方式(用户已确认,不得重新询问):isolation=current(master)、build_mode=subagent-driven-development(dispatch confirmed)、tdd_mode=direct、review_mode=thorough(每任务 reviewer,审查-修复最多 2 轮)
-- 当前 Task 6「教学标准自查+篇幅+措辞终扫+README 回填+累积扫尾」:阶段=implementing(2026-12-07 后台 implementer 已派发,brief task-6-brief.md,报告 task-6-report.md,BASE 82d7be7;扫尾清单:全章三标注扫尾/:945 预存禁语清偿/PASS=10→13 回填(须实跑复证)/mT4-1 :307 措辞/mT5-1 verify-build 头注释/mT3-3 如(ENOENT) 澄清;两提交口径:chore 扫尾+docs 主体)
+- 当前 Task 6「教学标准自查+篇幅+措辞终扫+README 回填+累积扫尾」:阶段=task-review(implementer 2026-12-07 回报 DONE_WITH_CONCERNS:d9c5f99 扫尾+37bf1dc 主体,合计 +23/−14;verify-build 三次 PASS=13 exit 0;wc 40815→41353;断链 0;禁语六文件零命中;三顾虑=①mT3-3 归 docs 提交(指派字面所致,内容正确性照审)②README 按先例回填未加列③正文 exercises 零提及 GAP 以总结一行+目录树两行顺手补、未建专节——已随报告交 reviewer 判定,若判 GAP 报 plan-conflict 交协调者;审查包 review-82d7be7..37bf1dc.diff,reviewer 后台已派发)
 - Task 5 完成(9367062+4c96091+e4977ce;review Approved C0/I1(plan-conflict→用户裁决按字面 failed→kind 两值)/m4;fix re-review ADDRESSED 无新破坏;verify-build PASS=13;plan 勾选 82d7be7;mT5-1..m4 已台账处理,mT5-1 归 T6)
 - Task 4 完成(a9691bd+8759fe5+5593776,1 轮修复收敛:review Needs fixes I1=:408 --pid 残留,fix re-review ADDRESSED 无新破坏;wc -m 40815;plan 勾选 405f6cd;mT4-1/mT4-2 记台账归 T6 顺手清偿)
 - Task 3 完成(7ba8084+6eebee4,恢复:实现已提交但报告因会话中断未写出,未重复派发;review 一次通过 Approved C0/I0/m3,§8 五段摘录与示例源码逐字一致、输出块与真实 printf 字节一致;minors mT3-1/mT3-2 归 T4 顺手清偿,mT3-3 观察项留台账;plan 勾选 T1–T3 task-checkoff PASS,39a410c)
