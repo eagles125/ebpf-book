@@ -1,10 +1,11 @@
 # Comet 检查点 — generate-ebpf-book(ch09 改造,Batch 4 首项)
 
-> **⏸ 暂停点(2026-11-11,用户休息)**:Task 5 implementer 仍在后台运行,让其自然收尾(自行提交+写报告),完成后协调者只登记不派审。**恢复路径**:重新走 /comet-classic Step 0/1 → 本检查点 → ①若 task-5-report.md 存在且含状态行/提交哈希=Task 5 已完成,直接生成审查包(BASE=405f6cd, HEAD=当时 HEAD)派发 thorough reviewer;②若报告缺失但 exercises 提交已在=按 Task 3 恢复先例(协调者实测证据替代自报,直接进入审查,不重复派发);③若两皆无=Task 5 未完成,核对脏工作区归属后重新派发 implementer。任务间禁止暂停的连续执行约束在恢复后继续生效。
+> **▶ 已恢复(2026-12-07)**:暂停点已消费,恢复路径①命中(T5 报告完整),T5 审查/修复闭环完成。
 
 - Plan: docs/superpowers/plans/2026-11-08-chapter09-retrofit-teaching.md(7 任务,base c37b5f6;免设计文档——用户 2026-11-08 拍板「先看总体规划」后「请继续」按建议推进;comet plan 指针已切换)
 - 工作方式(用户已确认,不得重新询问):isolation=current(master)、build_mode=subagent-driven-development(dispatch confirmed)、tdd_mode=direct、review_mode=thorough(每任务 reviewer,审查-修复最多 2 轮)
-- 当前 Task 5「exercises ≥3 项+verify-build.sh 扩展覆盖」:阶段=scoped re-review(fix round 1 回报 DONE:e4977ce 4 文件 +22−16,failed→kind 两值 #define(仓库 03-container-security POLICY_* 先例同构);02 make exit 0+verify-build PASS=13 exit 0;总览 README 经 grep 复核零改动合理(口径段不含字段名);审查包 review-4c96091..e4977ce.diff,re-reviewer 后台已派发;通过即勾选 T5 派 T6)
+- 当前 Task 6「教学标准自查+篇幅+措辞终扫+README 回填+累积扫尾」:阶段=implementing(2026-12-07 后台 implementer 已派发,brief task-6-brief.md,报告 task-6-report.md,BASE 82d7be7;扫尾清单:全章三标注扫尾/:945 预存禁语清偿/PASS=10→13 回填(须实跑复证)/mT4-1 :307 措辞/mT5-1 verify-build 头注释/mT3-3 如(ENOENT) 澄清;两提交口径:chore 扫尾+docs 主体)
+- Task 5 完成(9367062+4c96091+e4977ce;review Approved C0/I1(plan-conflict→用户裁决按字面 failed→kind 两值)/m4;fix re-review ADDRESSED 无新破坏;verify-build PASS=13;plan 勾选 82d7be7;mT5-1..m4 已台账处理,mT5-1 归 T6)
 - Task 4 完成(a9691bd+8759fe5+5593776,1 轮修复收敛:review Needs fixes I1=:408 --pid 残留,fix re-review ADDRESSED 无新破坏;wc -m 40815;plan 勾选 405f6cd;mT4-1/mT4-2 记台账归 T6 顺手清偿)
 - Task 3 完成(7ba8084+6eebee4,恢复:实现已提交但报告因会话中断未写出,未重复派发;review 一次通过 Approved C0/I0/m3,§8 五段摘录与示例源码逐字一致、输出块与真实 printf 字节一致;minors mT3-1/mT3-2 归 T4 顺手清偿,mT3-3 观察项留台账;plan 勾选 T1–T3 task-checkoff PASS,39a410c)
 - Task 2 完成(95f5ffc+77b4659,review 一次通过 Approved C0/I0/m3;「计划」21→0;§3 五层与 ch02/05/08 同构;全章 26556)
