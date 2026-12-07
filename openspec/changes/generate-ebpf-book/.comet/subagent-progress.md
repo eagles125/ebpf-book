@@ -4,7 +4,9 @@
 
 - Plan: docs/superpowers/plans/2026-11-08-chapter09-retrofit-teaching.md(7 任务,base c37b5f6;免设计文档——用户 2026-11-08 拍板「先看总体规划」后「请继续」按建议推进;comet plan 指针已切换)
 - 工作方式(用户已确认,不得重新询问):isolation=current(master)、build_mode=subagent-driven-development(dispatch confirmed)、tdd_mode=direct、review_mode=thorough(每任务 reviewer,审查-修复最多 2 轮)
-- 当前 Task 7「主审专项+裁决执行补节」:阶段=task-review(implementer 2026-12-07 回报 DONE_WITH_CONCERNS:d1a2729 补节 10 行+8624c25 主审回修 26 行;抽检 31 处失实 3 组(内核 42→44/tracefs 实态、§5 loader 运行中更新能力归属、检查点提示),R1–R9 回修 13 行(章 8+00-env README 5);verify-build PASS=13 复现;wc 42163;顾虑②走读树 6.6.78 不在本机用 6.6.163 替用、③exercises 01 README 与 02 同类措辞张力登记待后续;审查包 review-934f2fc..8624c25.diff,reviewer 后台已派发)
+- 当前阶段:plan 7/7 任务全部勾选收口(tasks.md 253–257 五项已勾,checkoff 全 PASS)→ **final review(全分支完整审查)进行中**
+- Task 7 完成(d1a2729 补节+8624c25 主审回修,review Approved C0/I0/m3;reviewer 本机实物坐实内核事实修正与抽检零虚标;tasks.md 勾选提交已确认 .comet 未入库;3 minors 报告侧留台账)
+- ⚠️ 环境事实(后续批次必读):走读树 /work/linux/linux-6.6.78 已缺位(仅余 6.6.163/4.19.325);本机内核现为 7.0.0-44-generic,tracefs 已挂载但 0700;章内「本机实跑」类表述已按 2026-12-07 实态刷新(R3/R4/R6)
 - Task 6 完成(d9c5f99+37bf1dc,review Approved C0/I1(plan-conflict 专节 GAP)/m2;独立复核全量重扫零新发现;wc 41353;断链 0;禁语零命中;plan 勾选 934f2fc;mT6-1/mT6-2 台账留痕)
 - Task 5 完成(9367062+4c96091+e4977ce;review Approved C0/I1(plan-conflict→用户裁决按字面 failed→kind 两值)/m4;fix re-review ADDRESSED 无新破坏;verify-build PASS=13;plan 勾选 82d7be7;mT5-1..m4 已台账处理,mT5-1 归 T6)
 - Task 4 完成(a9691bd+8759fe5+5593776,1 轮修复收敛:review Needs fixes I1=:408 --pid 残留,fix re-review ADDRESSED 无新破坏;wc -m 40815;plan 勾选 405f6cd;mT4-1/mT4-2 记台账归 T6 顺手清偿)
