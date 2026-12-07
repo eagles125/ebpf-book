@@ -65,13 +65,13 @@ base-ref: c37b5f6
 
 ### Task 5: exercises ≥3 项 + 机检扩展
 
-- [ ] Task 5: exercises ≥3 项 + 机检扩展
+- [x] Task 5: exercises ≥3 项 + 机检扩展
 
 **Files:** Create `book/examples/chapter-09/exercises/{01…03…}/`(每项 README + 参考实现源码 + Makefile 按需);Modify `book/examples/chapter-09/scripts/verify-build.sh`(扩展覆盖)
 
-- [ ] **Step 1:** ≥3 项练习:①改写类(如 02-pid-filter 变体:按 comm 过滤)②新增类(如给 05 加 minimal/failed 字段——呼应 §9/10 返回值)③综合类(如 ring buffer→perf buffer 迁移对照,呼应 §7/9);每项完整可编译参考实现+防剧透结构 README(任务与提示在前、思路独立成节)+验证状态标注(编译级已验证/预期档)
-- [ ] **Step 2:** verify-build.sh 扩展覆盖 exercises(编译级断言);正路径全 PASS、负路径 exit 1 实跑留痕
-- [ ] **Step 3:** 提交 `feat(ch09): 三项课后练习参考实现与机检扩展`
+- [x] **Step 1:** ≥3 项练习:①改写类(如 02-pid-filter 变体:按 comm 过滤)②新增类(如给 05 加 minimal/failed 字段——呼应 §9/10 返回值)③综合类(如 ring buffer→perf buffer 迁移对照,呼应 §7/9);每项完整可编译参考实现+防剧透结构 README(任务与提示在前、思路独立成节)+验证状态标注(编译级已验证/预期档)
+- [x] **Step 2:** verify-build.sh 扩展覆盖 exercises(编译级断言);正路径全 PASS、负路径 exit 1 实跑留痕
+- [x] **Step 3:** 提交 `feat(ch09): 三项课后练习参考实现与机检扩展`
 
 ### Task 6: 教学标准自查+篇幅+链接+README 回填
 
