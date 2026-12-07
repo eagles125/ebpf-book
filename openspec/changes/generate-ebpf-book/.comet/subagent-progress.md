@@ -1,12 +1,14 @@
-# Comet 检查点 — generate-ebpf-book(ch09 改造,Batch 4 首项)
+# Comet 检查点 — generate-ebpf-book(Batch 4:ch09 闭环,ch10 计划就绪)
 
-> **⏸ 暂停点(2026-12-07,用户未应答 ch10 开工对话框)**:ch09 全链闭环并已推送(origin/master = dd853e7)。**待用户决策:ch10 开工拍板**(Batch 4 惯例每章开工点=设计拍板)。三选项已向用户展示:①按既定模式开工(派 subagent 出 ch10 BCC 改造计划,免设计文档,矩阵 261–268 为既定标准执行,计划成稿过目后 SDD 执行)②先看规划细节再拍板③暂停。**恢复路径**:重新走 /comet-classic Step 0/1 → 本检查点 → 用户拍板 ch10 后,按所选选项进入;若用户只说「继续」,默认按选项①推进(其依据:Batch 4 总体规划已于 2026-11-08 过目,为既定路线),ch10 计划成稿后仍交用户过目再执行——该默认不构成对规划内容的新决策。
+> **⏸ 用户决策点(2026-12-08)**:ch10 计划已成稿并预检通过,交用户过目拍板后进入 SDD 执行。三选项:①批准执行②计划调整(注明改动点)③暂停。用户「继续/同意/批准」=①。已知派发适配:Task 8 Step 3 的 tasks.md 勾选按编排保护分工归协调者(与 ch09 同款,派发时注入覆盖指令)。
 
 > **▶ 已恢复(2026-12-07)**:暂停点已消费,恢复路径①命中(T5 报告完整),T5 审查/修复闭环完成。
 
 - Plan: docs/superpowers/plans/2026-11-08-chapter09-retrofit-teaching.md(7 任务,base c37b5f6;免设计文档——用户 2026-11-08 拍板「先看总体规划」后「请继续」按建议推进;comet plan 指针已切换)
 - 工作方式(用户已确认,不得重新询问):isolation=current(master)、build_mode=subagent-driven-development(dispatch confirmed)、tdd_mode=direct、review_mode=thorough(每任务 reviewer,审查-修复最多 2 轮)
-- 当前阶段:**ch09 改造计划全链闭环**(2026-12-07):plan 7/7+tasks.md 253–257 勾选 → final review **Ready with accepted minors**(C0/I0/m4,台账缓办项逐条回收无一需修)→ SDD 派发循环结束。全章 42163、机检 PASS=13、断链 0、禁语 0
+- 当前 Task:ch10 计划 1/8「环境资产前置」待批准后派发(comet plan 指针已切 2026-12-07-chapter10-bcc-teaching.md,base 755b552;8 任务;篇幅 [40k,55k] 实落预期 48–52k;BCC 三级编译证据口径;预检无阻塞冲突)
+- ch10 计划要点(用户过目版):从零写全章(10-bcc-toolkit.md 不存在);六件套在 /usr/sbin 带 -bpfcc 后缀(矩阵 268 可复制性真实考点);opensnoop 编译通过档/其余五件内核 7.0 头缺口受阻档(fs.h static_assert 与 ns_common ns_id,最小探针已归因)→转三重教学资产(分档证据/排错实证/BCC vs libbpf 定位硬论据);自定义程序与练习 include 限 ptrace.h+sched.h;内核行号落锚 v6.6.163;Lua 绑定未装→方法论级
+- ⏸ 上一暂停点已消费(2026-12-07 记录的 ch10 开工拍板,用户「请继续」按默认①触发计划撰写)
 - Final review 转后续批次的持久裁定:①凡触内核源码行号一律以**在场树**重新落锚(6.6.78 引证已不可复核,6.6.163 近似差 3 行内容为真);②ch10+ 复用章级 README 落地表时拆短 exercises 行;③exercise loader 模板 getopt h 分支如需改走全书专项;④练习 02 README「全集」→「主要错误码」、:419 pgrep `| head -1`、opensnoop_mf.bpf.c:73「缓冲」→「inflight 已满」——三处均为下次触碰时的顺手项,不单独开修
 - ⚠️ 环境事实(后续批次必读):走读树 /work/linux/linux-6.6.78 已缺位(仅余 6.6.163/4.19.325);本机内核现为 7.0.0-44-generic,tracefs 已挂载但 0700;章内「本机实跑」类表述已按 2026-12-07 实态刷新(R3/R4/R6);comet run-state.json 的 currentStep 字段与 phase 漂移(expected execute got plan,2026-12-07 record-check 时暴露)——守卫以 .comet.yaml phase 为准不受影响,留待 build→verify 边界随 transition 事件自然复位
 - 机检证据链(2026-12-07):verify-build.sh 正路径 PASS=13 exit 0 多次实跑(T6×3/T7×1/final reviewer 静态构成本审/协调者终验 /tmp/ch09-verify-final.log),负路径 exit 1 留痕(T5);check-env.sh 实跑逐字一致(final reviewer 复现)
