@@ -85,9 +85,9 @@ base-ref: c37b5f6
 
 ### Task 7: main-agent 主审(五条教学需求逐条)+ tasks.md 勾选(收口)
 
-- [ ] Task 7: main-agent 主审(五条教学需求逐条)+ tasks.md 勾选(收口)
+- [x] Task 7: main-agent 主审(五条教学需求逐条)+ tasks.md 勾选(收口)
 
 **Files:** Modify 正文/README(主审回修);Modify `openspec/changes/generate-ebpf-book/tasks.md`(勾选 253–257 行 5 项)
 
-- [ ] **Step 1:** 主审专项:五条教学需求逐条核验(矩阵第 5 项)+ 行号/锚点抽检 ≥10 处 + 与 ch05–08 成稿先例的格式一致性;问题回修(回修净增守 45k 上限)
-- [ ] **Step 2:** 提交 `feat(ch09): 主审专项回修(教学需求逐条核验)`(如有回修);**勾选提交** `docs(ch09): 勾选第 9 章教学改造矩阵任务`(tasks.md 5 项;确认 `.comet/**` 未入库)
+- [x] **Step 1:** 主审专项:五条教学需求逐条核验(矩阵第 5 项)+ 行号/锚点抽检 ≥10 处 + 与 ch05–08 成稿先例的格式一致性;问题回修(回修净增守 45k 上限)
+- [x] **Step 2:** 提交 `feat(ch09): 主审专项回修(教学需求逐条核验)`(如有回修);**勾选提交** `docs(ch09): 勾选第 9 章教学改造矩阵任务`(tasks.md 5 项;确认 `.comet/**` 未入库)
