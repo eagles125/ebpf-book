@@ -4,7 +4,7 @@
 
 - Plan: docs/superpowers/plans/2026-11-08-chapter09-retrofit-teaching.md(7 任务,base c37b5f6;免设计文档——用户 2026-11-08 拍板「先看总体规划」后「请继续」按建议推进;comet plan 指针已切换)
 - 工作方式(用户已确认,不得重新询问):isolation=current(master)、build_mode=subagent-driven-development(dispatch confirmed)、tdd_mode=direct、review_mode=thorough(每任务 reviewer,审查-修复最多 2 轮)
-- 当前 Task 5「exercises ≥3 项+verify-build.sh 扩展覆盖」:阶段=fix round 1/2(review round 1 = Approved C0/I1/m4,唯一 I1 为 plan-conflict;**用户 2026-12-07 裁决:按计划字面改——failed→两值 kind 枚举(0=minimal/1=failed)**;全新修复 agent 后台运行中,改动面=02 练习共享头/bpf.c/loader+02 README+总览 README 口径段,01/03 零改动,复验 02 make+verify-build PASS=13;完成后 scoped re-review FIX_BASE=4c96091;通过即勾选 T5 派 T6)
+- 当前 Task 5「exercises ≥3 项+verify-build.sh 扩展覆盖」:阶段=scoped re-review(fix round 1 回报 DONE:e4977ce 4 文件 +22−16,failed→kind 两值 #define(仓库 03-container-security POLICY_* 先例同构);02 make exit 0+verify-build PASS=13 exit 0;总览 README 经 grep 复核零改动合理(口径段不含字段名);审查包 review-4c96091..e4977ce.diff,re-reviewer 后台已派发;通过即勾选 T5 派 T6)
 - Task 4 完成(a9691bd+8759fe5+5593776,1 轮修复收敛:review Needs fixes I1=:408 --pid 残留,fix re-review ADDRESSED 无新破坏;wc -m 40815;plan 勾选 405f6cd;mT4-1/mT4-2 记台账归 T6 顺手清偿)
 - Task 3 完成(7ba8084+6eebee4,恢复:实现已提交但报告因会话中断未写出,未重复派发;review 一次通过 Approved C0/I0/m3,§8 五段摘录与示例源码逐字一致、输出块与真实 printf 字节一致;minors mT3-1/mT3-2 归 T4 顺手清偿,mT3-3 观察项留台账;plan 勾选 T1–T3 task-checkoff PASS,39a410c)
 - Task 2 完成(95f5ffc+77b4659,review 一次通过 Approved C0/I0/m3;「计划」21→0;§3 五层与 ch02/05/08 同构;全章 26556)
