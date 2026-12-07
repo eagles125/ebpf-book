@@ -17,6 +17,7 @@
 | `07-open-file-return/` | 第 10 篇：实践教程七 返回值 | enter/exit 关联 + 临时 map | `kprobe/kretprobe/do_sys_openat2` | ring buffer |
 | `08-open-file-tracepoint/` | 第 11 篇：实践教程八 tracepoint 篇 | 稳定事件接口 + `ctx->args[]` | `tracepoint/syscalls/sys_{enter,exit}_openat` | ring buffer |
 | `09-netfilter-go/` | 第 12 篇：实践教程九 Netfilter 与 Go 经验总结 | 数据面/控制面分离 + Go 控制面 | `netfilter`（需内核 6.6+） | map（规则 + per-CPU 统计） |
+| `exercises/` | 课后扩展任务（不对应系列文章，基于本章示例） | 3 项参考实现（防剧透 README）：01 按 comm 过滤 execve（基线 02）、02 两级事件 opensnoop——成功 minimal、失败带 errno，kind 口径（0=minimal、1=failed）（基线 05）、03 ring buffer → perf buffer 迁移（基线 04） | 同各自基线示例 | `bpf_printk` / ring buffer / perf buffer |
 
 ## 环境前提
 
@@ -48,10 +49,15 @@ vmlinux.h            由 bpftool 从 /sys/kernel/btf/vmlinux 生成（不入库�
 
 ## 验证状态说明
 
-本章示例的验证状态在各示例 `README.md` 末尾逐项标注，遵循 `book/STYLE.md` 的约定：
+本章示例与三项练习的验证状态在各 `README.md` 末尾逐项标注，遵循 `book/STYLE.md` 的约定：
 
 - **编译验证**：BPF 侧（`clang -target bpf`）与用户态侧（`gcc -lbpf`）已在编写本书的
-  Linux x86_64 环境（内核 7.0、clang 18、bpftool 7.7、libbpf 1.3）编译通过。
+  Linux x86_64 环境（内核 7.0、clang 18、bpftool 7.7、libbpf 1.3）编译通过；
+  范围含示例 01–08、09-netfilter-go 与 exercises 三项练习。
+- **最近一次全量验证**：2026-12-07 在仓库根实跑
+  `bash book/examples/chapter-09/scripts/verify-build.sh`：
+  **PASS=13（00-env 1 + 示例 01–08 共 8 + 09 内核门禁 1 + 练习×3）、WARN=0、FAIL=0，退出码 0**；
+  这是编译级机检，不包含加载与运行。
 - **待运行验证**：加载与运行需要特权内核环境，编写环境为非 root，未执行实际加载；
-  各 README 中的“预期输出”为教学说明，不是本地运行结果。
+  各 README 中的“预期输出”为教学说明，不是本地运行结果（运行级预期档）。
 - `09-netfilter-go` 的 verifier 行为依赖内核版本，运行前请阅读其 README 的排错章节。

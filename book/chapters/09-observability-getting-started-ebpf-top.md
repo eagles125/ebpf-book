@@ -55,6 +55,8 @@ book/examples/chapter-09/
   08-open-file-tracepoint/       opensnoop_tp.bpf.c + opensnoop_tp.c + *_common.h + Makefile + README
   09-netfilter-go/               bpf/nf_guard.bpf.c + cmd/nfctl/main.go + go.mod + Makefile
                                  + scripts/netns-lab.sh（隔离拓扑） + README
+  exercises/                     三项课后扩展任务参考实现（防剧透 README + 源码 + Makefile）
+  scripts/verify-build.sh        全章编译级机检（00-env + 示例 01–08 + 09 门禁 + 练习×3）
 ```
 
 每个示例都包含：内核态 BPF 程序、用户态 loader、编译命令、运行命令、预期输出、逐段解释、常见 verifier/权限/内核版本问题，以及明确的验证状态标注。示例 01–08 采用 libbpf-bootstrap 式三步构建（vmlinux.h -> BPF 编译 -> skeleton -> loader），`*_common.h` 是内核态与用户态共享的事件结构定义。
@@ -283,8 +285,8 @@ exit "$fail"
 | 04-ring-buffer | loader 按 `PID CGROUP_ID COMM` 三列打印结构化事件（第 7 节） |
 | 05-open-file-kprobe | loader 按 `PID COMM FILE` 三列打印打开的文件（第 8 节） |
 | 06-open-file-perf-event | 输出同 05，事件通道换成 perf buffer（第 9 节） |
-| 07-open-file-return | loader 打印 `PID COMM RET FILE`，RET 为 `fd=N` 或 `ERR=N(errno 名)`（第 10 节） |
-| 08-open-file-tracepoint | loader 打印 `PID COMM RET FILE`，RET 为 `fd=N` 或 `ERR=N(errno 名)`，挂载点换成 openat tracepoint（第 11 节） |
+| 07-open-file-return | loader 打印 `PID COMM RET FILE`，RET 为 `fd=N` 或 `ERR=N(errno 名)`——错误名仅 -2 显示 (ENOENT)，其余打印字面 (errno)（第 10 节） |
+| 08-open-file-tracepoint | loader 打印 `PID COMM RET FILE`，RET 为 `fd=N` 或 `ERR=N(errno 名)`（错误名口径同 07），挂载点换成 openat tracepoint（第 11 节） |
 | 09-netfilter-go | `nfctl block` 下发黑名单后命中端口流量被 drop，`stats` 打印 pass/drop 计数（第 12 节） |
 
 环境五层就绪后，下一节从第一个示例 Hello World 开始，逐层兑现它们。
@@ -737,7 +739,7 @@ exit 阶段：读取返回值 ret，关联 pid 查 filename，输出并删除临
 BPF_MAP_TYPE_HASH inflight;
 ```
 
-输出示例（列宽按 `openret.c` 中 `handle_event` 的 printf 格式串逐列排布；预期输出示例 / 运行级待验证）：
+输出示例（列宽按 `openret.c` 中 `handle_event` 的 printf 格式串逐列排布；预期输出示例 / 运行级待验证。错误名口径：参考实现仅把 -2 映射为 (ENOENT)，其余打印字面 (errno)）：
 
 ```text
 PID      COMM             RET        FILE
@@ -957,6 +959,8 @@ tracepoint 更稳定，字段格式可通过 tracefs 查看。kprobe 灵活，�
 ## 总结
 
 本章应成为全书第一个真正“动手密集”的章节。它不是列出几个工具名，而是围绕 ebpf.top BPF 入门系列的 12 篇文章，把读者从概念带到一组递进代码：先输出文本，再过滤 PID，再识别容器，再传输结构化事件，再跟踪文件打开，再关联返回值，再迁移到 tracepoint，最后进入 Netfilter 和 Go 控制面。本章规划的 10 个独立示例已全部落地于 `book/examples/chapter-09/` 并通过编译验证；剩余工作是在特权环境完成运行验证，并把正文从骨架扩写为成稿。
+
+章末另布置三项课后扩展任务（①按 comm 过滤 execve、②两级事件 opensnoop——成功 minimal、失败带 errno、③ring buffer 迁移 perf buffer），任务书、提示与防剧透参考实现见 [`book/examples/chapter-09/exercises/`](../examples/chapter-09/exercises/)，验证状态见该目录的总览 README。
 
 ## 本章参考来源
 
