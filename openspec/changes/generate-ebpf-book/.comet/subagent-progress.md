@@ -4,7 +4,7 @@
 
 - Plan: docs/superpowers/plans/2026-11-08-chapter09-retrofit-teaching.md(7 任务,base c37b5f6;免设计文档——用户 2026-11-08 拍板「先看总体规划」后「请继续」按建议推进;comet plan 指针已切换)
 - 工作方式(用户已确认,不得重新询问):isolation=current(master)、build_mode=subagent-driven-development(dispatch confirmed)、tdd_mode=direct、review_mode=thorough(每任务 reviewer,审查-修复最多 2 轮)
-- 当前 Task 5「exercises ≥3 项(02 变体按 comm 过滤/05 加 minimal+failed 字段/ring buffer→perf buffer 迁移对照)+verify-build.sh 扩展覆盖」:阶段=implemented(2026-11-11 后台 implementer 回报 DONE_WITH_CONCERNS,9367062+4c96091;报告 task-5-report.md 完整;三项 make exit 0,verify-build PASS=13 正路径 exit 0+负路径 exit 1 还原;误暂存 .comet 事件已复核恢复干净;**恢复后第一步=生成审查包 BASE 405f6cd→HEAD 派发 thorough reviewer**,待审要点见 SDD 台账 Task 5: 待审要点四条)
+- 当前 Task 5「exercises ≥3 项+verify-build.sh 扩展覆盖」:阶段=task-review(2026-12-07 恢复,审查包 review-405f6cd..4c96091.diff,reviewer 后台已派发,修复轮预算 thorough 2 轮;待审四要点已注入 reviewer prompt:练习 2 语义解读/char[16] 事实点/PASS=13 回填归 T6/运行级预期档;修复预算 thorough 2 轮)
 - Task 4 完成(a9691bd+8759fe5+5593776,1 轮修复收敛:review Needs fixes I1=:408 --pid 残留,fix re-review ADDRESSED 无新破坏;wc -m 40815;plan 勾选 405f6cd;mT4-1/mT4-2 记台账归 T6 顺手清偿)
 - Task 3 完成(7ba8084+6eebee4,恢复:实现已提交但报告因会话中断未写出,未重复派发;review 一次通过 Approved C0/I0/m3,§8 五段摘录与示例源码逐字一致、输出块与真实 printf 字节一致;minors mT3-1/mT3-2 归 T4 顺手清偿,mT3-3 观察项留台账;plan 勾选 T1–T3 task-checkoff PASS,39a410c)
 - Task 2 完成(95f5ffc+77b4659,review 一次通过 Approved C0/I0/m3;「计划」21→0;§3 五层与 ch02/05/08 同构;全章 26556)
