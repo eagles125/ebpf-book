@@ -956,11 +956,17 @@ tracepoint 更稳定，字段格式可通过 tracefs 查看。kprobe 灵活，�
 - [x] 每个示例包含编译命令、运行命令、预期输出和排错。
 - [ ] 在特权 Linux eBPF 环境完成全部示例的运行验证（或保持显式标注）。
 
+## 课后扩展任务
+
+三项练习的完整任务书、提示与防剧透参考实现在 `book/examples/chapter-09/exercises/`(任务与提示在前、参考思路在后,总览见其 [README](../examples/chapter-09/exercises/README.md);先修:基线示例 02/05/04 编译级跑通):
+
+- **练习① 按 comm 过滤 execve**([`exercises/01-comm-filter/`](../examples/chapter-09/exercises/01-comm-filter/)):以 02-pid-filter 为基线,过滤维度从 4 字节 PID 换成 16 字节补零 comm——内核态逐字节比较,输出与生命周期不变。编译级:已在编写环境 `make` 通过;运行级待验证,口径详见总览 README。
+- **练习② 两级事件 opensnoop**([`exercises/02-minimal-failed/`](../examples/chapter-09/exercises/02-minimal-failed/)):以 05 为基线,事件结构增加 `kind`/`ret` 两字段——成功行保持 minimal 三列,失败行行尾才带 `-errno` 与 errno 名(与 07 的全量 RET 列口径区分)。编译级:已在编写环境 `make` 通过;运行级待验证,口径详见总览 README。
+- **练习③ ring buffer 迁移 perf buffer**([`exercises/03-ringbuf-to-perf/`](../examples/chapter-09/exercises/03-ringbuf-to-perf/)):以 04 为基线,同一 execve 事件结构与输出三列只换事件通道——与基线逐行 diff 的差异恰为“换通道的那一对调用”。编译级:已在编写环境 `make` 通过;运行级待验证,口径详见总览 README。
+
 ## 总结
 
 本章应成为全书第一个真正“动手密集”的章节。它不是列出几个工具名，而是围绕 ebpf.top BPF 入门系列的 12 篇文章，把读者从概念带到一组递进代码：先输出文本，再过滤 PID，再识别容器，再传输结构化事件，再跟踪文件打开，再关联返回值，再迁移到 tracepoint，最后进入 Netfilter 和 Go 控制面。本章规划的 10 个独立示例已全部落地于 `book/examples/chapter-09/` 并通过编译验证；剩余工作是在特权环境完成运行验证，并把正文从骨架扩写为成稿。
-
-章末另布置三项课后扩展任务（①按 comm 过滤 execve、②两级事件 opensnoop——成功 minimal、失败带 errno、③ring buffer 迁移 perf buffer），任务书、提示与防剧透参考实现见 [`book/examples/chapter-09/exercises/`](../examples/chapter-09/exercises/)，验证状态见该目录的总览 README。
 
 ## 本章参考来源
 
