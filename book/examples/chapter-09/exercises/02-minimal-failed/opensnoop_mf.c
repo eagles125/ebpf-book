@@ -4,8 +4,8 @@
  *
  * 用法：sudo ./opensnoop_mf
  *
- * 两级输出：failed=0 的成功行按 05 同形的 minimal 三列打印；
- * failed=1 的失败行在行尾追加 ret 与 errno 名。-errno 到 errno 名的
+ * 两级输出：kind=KIND_MINIMAL 的成功行按 05 同形的 minimal 三列打印；
+ * kind=KIND_FAILED 的失败行在行尾追加 ret 与 errno 名。-errno 到 errno 名的
  * 映射在用户态完成（正文 §10 检查点 2 所说「完整工具」的做法）。
  */
 
@@ -48,7 +48,7 @@ static int handle_event(void *ctx, void *data, size_t data_sz)
 {
 	const struct event *e = data;
 
-	if (e->failed)
+	if (e->kind == KIND_FAILED)
 		printf("%-8u %-16s %s (ret=%ld %s)\n",
 		       e->pid, e->comm, e->filename,
 		       e->ret, errno_name((int)-e->ret));

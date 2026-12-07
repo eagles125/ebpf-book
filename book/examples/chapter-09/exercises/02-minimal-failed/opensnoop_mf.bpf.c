@@ -9,7 +9,7 @@
  * 在 05 的 opensnoop 事件上做「两级事件」改造：
  *   成功路径（fd >= 0）：事件保持 minimal 信息（pid/comm/filename），
  *                        用户态按 05 同形的三列打印；
- *   失败路径（ret < 0）：事件带 ret = -errno 与 failed=1，用户态把
+ *   失败路径（ret < 0）：事件带 ret = -errno 与 kind=KIND_FAILED，用户态把
  *                        -errno 映射成 errno 名（如 -2 -> ENOENT），
  *                        在 minimal 三列的行尾追加诊断信息。
  *
@@ -76,7 +76,8 @@ int BPF_KRETPROBE(opensnoop_mf_exit, long ret)
 	if (e) {
 		e->pid = pid_tgid >> 32;
 		e->ret = ret;
-		e->failed = ret < 0;	/* 0: 成功 minimal；1: 失败带 -errno */
+		e->kind = ret < 0 ? KIND_FAILED : KIND_MINIMAL;
+		/* KIND_MINIMAL: 成功 minimal；KIND_FAILED: 失败带 -errno */
 		__builtin_memcpy(&e->comm, v->comm, sizeof(e->comm));
 		__builtin_memcpy(&e->filename, v->filename, sizeof(e->filename));
 		bpf_ringbuf_submit(e, 0);

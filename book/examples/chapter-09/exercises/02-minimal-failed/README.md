@@ -1,6 +1,6 @@
 # 练习 2：两级事件 opensnoop——成功 minimal、失败带 errno
 
-第 9 章《eBPF 可观测性入门：基于 ebpf.top 入门系列》课后扩展任务 2（新增类）：以 05-open-file-kprobe（`../../05-open-file-kprobe/`）为基线，给事件结构增加 `failed`/`ret` 字段，构成「两级事件」——成功路径保持 minimal 信息，失败路径带 `-errno` 并在用户态映射成 errno 名。
+第 9 章《eBPF 可观测性入门：基于 ebpf.top 入门系列》课后扩展任务 2（新增类）：以 05-open-file-kprobe（`../../05-open-file-kprobe/`）为基线，给事件结构增加 `kind`/`ret` 字段，构成「两级事件」——成功路径保持 minimal 信息，失败路径带 `-errno` 并在用户态映射成 errno 名。
 
 > 防剧透结构：任务与提示在前；`---` 分界线之后才是参考实现思路。建议先只读前半部分、自行实现，再对照后半部分。
 
@@ -8,15 +8,15 @@
 
 在 05 的 opensnoop 基础上完成事件结构演化：
 
-1. 共享头里的事件结构增加 `failed`（0/1）与 `ret`（open 返回值）两个字段，注意 ring buffer 记录的 8 字节对齐硬性要求在新布局下仍然成立。
-2. 内核态：返回值在 kretprobe 才拿得到——enter 阶段把 comm/filename 暂存、exit 阶段查回后输出完整事件；`failed` 按 `ret < 0` 置位。成功与失败**共用同一个事件结构、同一条事件流**。
+1. 共享头里的事件结构增加 `kind`（两值 0/1：0=minimal、1=failed）与 `ret`（open 返回值）两个字段，注意 ring buffer 记录的 8 字节对齐硬性要求在新布局下仍然成立。
+2. 内核态：返回值在 kretprobe 才拿得到——enter 阶段把 comm/filename 暂存、exit 阶段查回后输出完整事件；`kind` 按 `ret < 0` 在 minimal/failed 两值中取值。成功与失败**共用同一个事件结构、同一条事件流**。
 3. 用户态：成功行按 05 同形的 minimal 三列打印（`PID COMM FILE`）；失败行在行尾追加 `ret` 与 errno 名（如 `-2` → `ENOENT`）。表外错误码的回退行为由你定，并在代码注释里说清。
 
 验收标准：
 
 - [ ] `make` 编译通过（本练习计入 `../../scripts/verify-build.sh` 的练习编译项）。
 - [ ] 触发成功与失败两类 open（如 `cat /etc/hosts` 与 `cat /not-exist-file`）：成功行为三列 minimal 形态，失败行行尾带 `ret=-N` 与 errno 名。
-- [ ] 能说明 `failed` 字段与 `ret < 0` 的信息冗余关系，以及为什么仍然把 `failed` 显式放进事件结构。
+- [ ] 能说明 `kind` 字段与 `ret < 0` 的信息冗余关系，以及为什么仍然把 `kind` 显式放进事件结构。
 - [ ] 能说明 exit 阶段「即使 ringbuf 满、事件没发出去也要删临时项」的两个后果（对照正文 §10 检查点 3）。
 
 ## 提示
@@ -64,9 +64,9 @@ PID      COMM             FILE
 
 以下思路对应本目录内的参考实现（`opensnoop_mf_common.h`/`opensnoop_mf.bpf.c`/`opensnoop_mf.c`），建议自行实现后再对照：
 
-1. **事件结构（`opensnoop_mf_common.h`）**：`__u32 pid` + `__u32 failed` 相邻，随后 `char comm[16]`、`char filename[128]`、`long ret`——布局自然对齐：4+4=8、comm 到 24、filename 到 152、`long ret` 恰落在 152（8 的倍数），总大小 160 字节，**不需要显式 padding**。若把 `failed` 放到 `ret` 之后（`__u8`），结构体尾部会补 7 字节隐式填充，虽也能对齐，但字段顺序「小的在前、长的在后」更省事也更可读。
-2. **`failed` 的冗余与保留**：`failed = ret < 0` 与 `ret` 的符号位信息重复——保留它的理由是**模式自描述**：消费方按「两级事件」的模式分支（`if (e->failed)`），不必各自再解释一次「ret 是什么含义、负数算什么」；事件结构本身就是 schema 文档。这正是本练习与 07 的口径差：07 的消费方必须理解 `ret` 列的语义（fd/ERR 二义），本练习把「成功/失败」提升为事件的一等字段。
-3. **enter/exit 关联（`opensnoop_mf.bpf.c`）**：机制与 07 同源、逐段同构——enter 把 `struct inflight_value { comm, filename }` 写入 HASH map（key = 完整 64 位 `pid_tgid`，多线程安全），exit 查回、补 `ret`/`failed` 后输出，最后 `bpf_map_delete_elem` 清理。清理在 reserve 失败分支也执行（先删再返回）：否则旧 filename 会被后续 exit 错误关联（事件串位）、map 持续增长（泄漏）——正文 §10 检查点 3 的两个后果。练习价值不在机制（07 已教）而在事件结构与输出语义的演化，README 不重复讲关联机制的推导。
+1. **事件结构（`opensnoop_mf_common.h`）**：`__u32 pid` + `__u32 kind` 相邻，随后 `char comm[16]`、`char filename[128]`、`long ret`——布局自然对齐：4+4=8、comm 到 24、filename 到 152、`long ret` 恰落在 152（8 的倍数），总大小 160 字节，**不需要显式 padding**。若把 `kind` 放到 `ret` 之后（`__u8`），结构体尾部会补 7 字节隐式填充，虽也能对齐，但字段顺序「小的在前、长的在后」更省事也更可读。
+2. **`kind` 的冗余与保留**：`kind = ret < 0 ? KIND_FAILED : KIND_MINIMAL`（头文件里 `#define KIND_MINIMAL 0` / `#define KIND_FAILED 1`）与 `ret` 的符号位信息重复——保留它的理由是**模式自描述**：消费方按「两级事件」的模式分支（`if (e->kind == KIND_FAILED)`），不必各自再解释一次「ret 是什么含义、负数算什么」；事件结构本身就是 schema 文档。这正是本练习与 07 的口径差：07 的消费方必须理解 `ret` 列的语义（fd/ERR 二义），本练习把「成功/失败」提升为事件的一等字段。
+3. **enter/exit 关联（`opensnoop_mf.bpf.c`）**：机制与 07 同源、逐段同构——enter 把 `struct inflight_value { comm, filename }` 写入 HASH map（key = 完整 64 位 `pid_tgid`，多线程安全），exit 查回、补 `ret`/`kind` 后输出，最后 `bpf_map_delete_elem` 清理。清理在 reserve 失败分支也执行（先删再返回）：否则旧 filename 会被后续 exit 错误关联（事件串位）、map 持续增长（泄漏）——正文 §10 检查点 3 的两个后果。练习价值不在机制（07 已教）而在事件结构与输出语义的演化，README 不重复讲关联机制的推导。
 4. **errno 名映射（`opensnoop_mf.c` 的 `errno_name`）**：switch 的 case 直接用 `<errno.h>` 枚举常量（`ENOENT`、`EACCES`、`EPERM`、`ENOTDIR`、`EISDIR`、`ELOOP`、`ENAMETOOLONG`、`EMFILE`、`ENFILE`、`ENOSPC`、`EROFS`），覆盖 opensnoop 实际会遇到的主要错误码；表外回退 `"errno"`。转换在用户态做——内核态 switch 一个个比错误码也能做，但那是在每个失败事件上白花指令，用户态一次映射即可；正文 §10 的「完整工具」指的就是这个位置。进阶：接 `strerror_r()` 输出错误描述串。
 5. **两级输出（`handle_event`）**：同一回调、同一 printf 列宽（`%-8u %-16s`），成功行尾部无额外内容、失败行追加 `(ret=%ld %s)`——两级共享前缀列，肉眼扫一列即可分辨成败，这是「minimal + 失败增强」形态相对「全量 RET 列」的排版优势。
 
