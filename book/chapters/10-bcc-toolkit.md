@@ -605,3 +605,41 @@ t6  Ctrl-C:退出即卸载(§2.4);连接表随 map 释放(§5.2)
 总表的读法:挂载点列 `sed -n` 看脚本怎么挂,事件源列在 (v6.6.163) 树看内核在哪响应;输出机制列定事件流/分布,证据列定本机预期——六件套在本机停在 t2(受阻)或 t3(EPERM),满足层①–③才走完 t4–t6。
 
 端到端示例(execsnoop,逐环节对应前文小节):特权机上 `sudo /usr/sbin/execsnoop-bpfcc -x`——t0 全路径调用(§2.3);t1 环 1 改写 `bpf_text`(`:222`/`:225`/`:231`);t2 环 2 编译(`BPF(text=)`,`:242`),本机到此为止(fs.h:2434,§4.1);头文件自洽的机器继续——t3 `bpf()` 加载与 map 创建;t4 `get_syscall_fnname("execve")`(`:243`)+attach(`:244`/`:245`,§3.1 规则三);t5 `open_perf_buffer`(`:317`)+poll(`:320`),每次 execve 触发 `:143` 探针(`:129` 上报,§4.1);t6 Ctrl-C 卸载——§1→§5 串成一次生命周期。
+
+## 7. 自定义 BCC Python 程序:exec_count 逐段走读
+
+前六节把六件套拆到了行号级,本节把同一套方法论用于一段自写程序:示例资产 [`01-exec-count/`](../examples/chapter-10/01-exec-count/),约 80 行——内核态把 execve 按进程名计数进一张哈希表,用户态 Ctrl-C 后按次数降序打印。它是六件套「`bpf_text` + 绑定」结构的最小自写版,「正文与实物同一坐标」:下文行号即 `exec_count.py` 文件行,`sed -n` 可复核。
+
+**C 侧逐段。** 内嵌 C 从 `:12` 的 `bpf_text = """` 开始,include 只有 `:13`–`:14` 两行 `ptrace.h`+`sched.h`——正是 §3.2 三支探针量出的本机 include 红线:execsnoop 的第三行 fs.h(`:105`)在本机头 `fs.h:2434` 的 static_assert 处必死,自写程序没有理由把缺口引进门;需要文件名一类字符串时用 `bpf_probe_read_user_str` 直读即可(练习 3 不含 fs.h 便是实例)。`:24`–`:26` key 结构 `struct comm_key` 一个字段 `char comm[16]`(`TASK_COMM_LEN`),`:25` 括注截断语义——超 15 字节的进程名截断到 15 字节,截断名合并计数。`:28` `BPF_HASH(counts, struct comm_key, u64);` 的选型理由写在 `:16`–`:23` 的注释里:key 空间是「本机出现过的进程名」,稀疏、事先不可枚举,ARRAY 的定长下标放不下;不用 pid 作 key——`bpf_get_current_pid_tgid()` 高 32 位是 tgid(用户态 PID)、低 32 位是线程 id,条目数随 pid 增长不收敛,且同名进程无法聚合。表名 counts 即 `:56` Python 侧取用名(§3.3 惯性一)。探针函数 `count_execve`(`:30`)不带 `syscall__` 前缀:本探针只取 comm,不需要展开 syscall 参数,raw pt_regs 即可——规则三的另一面,前缀只在 C 侧要 syscall 参数时才需要。`:32` key 零初始化,与 `bpf_get_current_comm` 的补零约定(strscpy_pad,helpers.c:253,v6.6.163)成对;`:36`–`:37` 是 helper 失败模式的纪律:返回负数(current task 不可用等场景)即丢弃本事件,不给统计掺噪声;`:40` `lookup_or_try_init` 的 try 语义不覆盖并发写入的初值,`:41`–`:42` `__sync_fetch_and_add` 同步加法——SMP 下裸 `+=1` 会被并发丢更新。
+
+**Python 侧逐段。** 主守卫 `:47` `if __name__ == '__main__':`——「模块级 `bpf_text` + 主守卫」是编译探针与 verify-build.sh 依赖的名字契约:探针按「import 本文件、取 `m.bpf_text` 送 `BPF(text=…)`」取码,Makefile 的 check 目标与其同款。`:52` `b = BPF(text=bpf_text)`——环 2 编译与环 3 加载(map 创建)都在这一行调用链里(§4.1 同坐标),含 map 的程序在本机死在环 3 的 map 创建(下文判别级);`:55` `attach_kprobe(event=b.get_syscall_fnname("execve"), fn_name="count_execve")` 两侧对齐(§3.1 规则三);`:56` `counts = b.get_table("counts")`;`:58` 打印提示头。`:59`–`:63` Ctrl-C 等待:每秒睡眠的循环里 KeyboardInterrupt 落空即过;`:66`–`:70` 聚合输出:`:67`–`:68` `sorted(counts.items(), key=lambda kv: kv[1].value, reverse=True)` 按次数降序(tcpconnect:444 同款),`:70` 逐行打印——`k.comm.value` 是 ctypes c_char 数组在首个 NUL 截断的取值,decode 后即干净进程名。
+
+**运行方式与预期输出。** `sudo python3 exec_count.py`(加载级需 root;**预期输出示例/运行级待验证**,列宽按 `:66`/`:70` 格式串,数值示意):先见 `Tracing execve... Hit Ctrl-C to end.`,Ctrl-C 后按次数降序——
+
+| COMM | COUNT |
+|---|---|
+| bash | 42 |
+| systemd-timesyn | 3 |
+
+第二行是 `:25` 截断语义的现场:systemd-timesyncd 共 17 字符、超出 15 个可见字符,以截断名 systemd-timesyn 参与计数;寿命几毫秒的进程不再靠采样运气,按名聚合显形(§4.1 execsnoop 的自写版呼应)。
+
+**编译级证据:判别级口径的活例。** 本程序含 map,`:52` 的调用链在本机停在环 3:map 创建 EPERM——探针到不了「COMPILE OK」直书档,这恰是三级证据口径第 3 级(失败点判别级)的落地,与 §3.2 三支探针、§4.2 opensnoop「通过档 → map 创建 EPERM」闭环:探针逐字原样跑,三分类——exit 0 → 编译级通过;exit 1 且输出含 `could not open bpf map` 且无 clang error 行(`文件:行:列: error:` 模式)→ **编译级通过(判别级)**:宏展开、类型检查、C 编译全过,失败点落在 `bpf(BPF_MAP_CREATE)` 的权限面,本机非 root + `unprivileged_bpf_disabled=2` 下属预期;输出含 clang error 行 → FAIL,归因首条 error(§3.2「预期-FAIL」读法的对偶:EPERM 不是编译错误)。Makefile 的 check 目标与 verify-build.sh 断言⑥–⑨按同一判别;本机实测:exec_count 与三项练习(uid 维度/perf 流式/mini-exec-snoop,见 `exercises/`)四支探针全部落在 `could not open bpf map: counts/events, error: Operation not permitted`,无一 clang error 行,全部判别级通过。
+
+**学生动手**(无 root 可复现部分):
+
+```bash
+# ①编译级探针:make check(make 封装,与 verify-build.sh 断言⑥同判别)
+cd book/examples/chapter-10/01-exec-count && make check
+# ②同一判别的裸探针——逐字探针模式原样跑,输出按三分类判读
+python3 -I -c "from bcc import BPF; import importlib.util as u; s=u.spec_from_file_location('x','book/examples/chapter-10/01-exec-count/exec_count.py'); m=u.module_from_spec(s); s.loader.exec_module(m); BPF(text=m.bpf_text); print('COMPILE OK')"
+# ③行号坐标复核:正文引用处逐点 sed -n
+sed -n '25,28p;52p;67,70p' book/examples/chapter-10/01-exec-count/exec_count.py
+```
+
+预期看到:①「COMPILE OK 编译级通过(判别级…)」一行——make 把探针 exit 1 与 EPERM 特征归一成这行结论;②探针 exit 1,stderr 尾部 `could not open bpf map: counts, error: Operation not permitted` 在场、无 `: error:` 行——判别级通过的原始证据;③`:25`–`:28` 的 key 结构与 BPF_HASH 声明、`:52` 的 BPF(text=)、`:67`–`:70` 的降序输出。
+
+**检查点**(自测后看提示):
+
+1. 为什么 key 选 comm 而不是 pid?想再按「线程」区分计数,key 与取值处各改什么?——提示:`:16`–`:23` 选型注释;pid_tgid 低 32 位才是线程 id;key 结构加字段、`:36` 处多取一次值,聚合粒度随之变细(练习 1 就是 comm→(uid, comm) 扩维的先例)。
+2. `count_execve` 为什么不带 `syscall__` 前缀,execsnoop 的入口却带?——提示:`:30` 本探针不取 syscall 参数,raw pt_regs 即可;§3.1 规则三——前缀只在 C 侧要展开 syscall 参数时才需要。
+3. 探针输出 `could not open bpf map: counts, error: Operation not permitted` 且无 clang error 行:失败落在五环的哪一环?为什么判「编译级通过」而不是失败?——提示:环 3 map 创建 EPERM=加载级权限面(环 2 无 error 行);按判别级口径计编译级通过,§4.2 opensnoop 通过档同判据——非 root 下这不是故障,是权限档的预期现场。
