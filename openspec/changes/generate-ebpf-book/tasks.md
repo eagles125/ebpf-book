@@ -258,14 +258,14 @@
 
 ### Chapter 10: BCC Toolkit
 
-- [ ] Write full chapter prose explaining BCC architecture, Python/Lua bindings, embedded C snippets, and runtime compilation.
-- [ ] Cover installation and kernel/header requirements across major distributions.
-- [ ] Include integrated tool walkthroughs for `execsnoop`, `opensnoop`, `biolatency`, `biosnoop`, `tcpconnect`, and `tcptracer`.
-- [ ] Include a custom BCC Python program with explanation and expected output.
-- [ ] Create standalone Chapter 10 examples under `book/examples/chapter-10/`.
-- [ ] Add visualization of BCC script to compiled BPF program to kernel events to output.
-- [ ] Add troubleshooting, summary, and references.
-- [ ] Main-agent review for BCC/libbpf positioning and command copyability.
+- [x] Write full chapter prose explaining BCC architecture, Python/Lua bindings, embedded C snippets, and runtime compilation.
+- [x] Cover installation and kernel/header requirements across major distributions.
+- [x] Include integrated tool walkthroughs for `execsnoop`, `opensnoop`, `biolatency`, `biosnoop`, `tcpconnect`, and `tcptracer`.
+- [x] Include a custom BCC Python program with explanation and expected output.
+- [x] Create standalone Chapter 10 examples under `book/examples/chapter-10/`.
+- [x] Add visualization of BCC script to compiled BPF program to kernel events to output.
+- [x] Add troubleshooting, summary, and references including the BCC versus libbpf positioning rationale.
+- [x] Main-agent review for BCC/libbpf positioning and command copyability.
 
 ### Chapter 11: bpftrace
 
