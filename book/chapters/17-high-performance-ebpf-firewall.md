@@ -49,6 +49,47 @@ book/examples/chapter-17/
 
 本章实验环境按五层组织，逐层就绪后再进入阶段 1：1.1 确认内核、权限与依赖工具；1.2 装好编译工具链；1.3 搭起实验拓扑；1.4 说明挂载、卸载与规则下发；1.5 汇总预期输出与验证状态约定。
 
+### 1.0 可重复实验环境：三内核矩阵 + 同一用户态容器
+
+本章的运行验收采用「三台目标内核环境 + 一个固定用户态容器」：`ebpf-419` 使用 4.19.x，`ebpf-66` 使用 6.6.x，`ebpf-70` 使用 7.x；三台环境都运行仓库内的 `book/runtime/ebpf-runtime/Dockerfile`。容器只固定 clang、libbpf、Go、iproute2、iperf3 等用户态依赖，**不模拟内核**——容器内 `uname -r` 永远等于宿主 VM 的内核。因此必须在三个不同内核的 VM/裸机上分别启动容器并分别记录结果。
+
+宿主机第一次搭建 KVM/libvirt：
+
+```bash
+sudo apt install qemu-kvm libvirt-daemon-system libvirt-clients virtinst cloud-image-utils qemu-utils xorriso
+sudo usermod -aG libvirt,kvm "$USER"
+```
+
+创建三台 Ubuntu cloud-image VM（脚本只创建 VM，不替你选择内核）：
+
+```bash
+bash book/runtime/kernel-matrix/create-vms.sh
+bash book/runtime/kernel-matrix/boot-matrix.sh
+```
+
+在每台 VM 中安装对应 kernel package 后，分别确认：
+
+```bash
+uname -r
+test -r /sys/kernel/btf/vmlinux && echo BTF_OK || echo BTF_MISSING
+bpftool feature probe kernel
+```
+
+6.6/7.x 使用 `CONFIG_DEBUG_INFO_BTF=y` 的原生 BTF；4.19.x 不把 BTF 缺失伪装成完整兼容，按 8 章 5.6 的外部 BTF 实验路径处理。启动同一用户态容器：
+
+```bash
+BUILD_IMAGE=1 bash book/runtime/ebpf-runtime/run-rootful.sh
+```
+
+容器内第一步必须留存环境证据：
+
+```bash
+id -u; uname -a; bpftool version
+bpftool btf dump file /sys/kernel/btf/vmlinux format c >/dev/null
+```
+
+随后按 `book/.superpowers/audits/2026-12-08-completed-chapters/runtime-runbook.md` 执行“构建 → 加载 → 挂载 → 触发 → 观测 → 清理”六步。每个内核单独保存日志；一个内核的 PASS 不得替代另一个内核的结果。
+
 **教师视角**：五层的顺序不是并列清单，而是依赖链——先确认内核与权限（1.1），编译链路才有着落（1.2）；拓扑与运行操作（1.3/1.4）依赖前两层；效果判读（1.5）依赖前三层。类比飞行员的航前检查单：逐项核对不是仪式，而是让缺项在地面暴露——环境层不装齐，后面全卡住：BTF 缺失则 `vmlinux.h` 无从生成、编译停在第一步，iperf3 缺装则要到压测才返工，回溯成本最高。两个误区先讲清：其一，凭感觉判断权限档位——capsh 的 bounding set 不等于生效能力，1.1 的偏差就是现成反例；其二，把「编译通过」当成「实验就绪」——运行级操作另有权限与工具前提。
 
 **学生动手**：逐项核对（运行级需 root）：

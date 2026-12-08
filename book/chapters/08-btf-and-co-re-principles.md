@@ -791,6 +791,10 @@ poll 一轮结束:收到 1 条事件,销毁对象退出
 
 三选项之外,把「可移植≠绝对」钉成两句:CO-RE 兜的是**版本窗口**内的漂移(类型定义与编译机同源的内核之间),窗口外即本节三情形;字段存在≠语义一致——存在性判定只挡「没有」,不保「有而未变」。
 
+**4.19.x 外部 BTF 实验路径（实验性，不等于原生 BTF）。** Linux 内核构建系统从 5.2 起才支持通过 `CONFIG_DEBUG_INFO_BTF` 自动生成 vmlinux BTF，因此 4.19.x 不能照搬 6.6/7.x 的原生流程。要在 4.19.x 上验证一小部分 CO-RE 用户态重定位，先用同一份 4.19.x 内核构建产物保留 DWARF，再在用户态执行 `pahole -J vmlinux-with-btf`，用 `bpftool btf dump file vmlinux-with-btf format c > vmlinux.h` 生成同源头文件。libbpf loader 通过 `bpf_object_open_opts.btf_custom_path` 指向该外部 BTF，完成用户态字段重定位后再加载已修补的 BPF 指令。
+
+这条路径有三个硬边界：第一，外部 BTF 必须来自**同一份 4.19.x 内核构建和配置**，不能拿 6.6/7.x 的 BTF 冒充；第二，它解决的是 libbpf 的 CO-RE 重定位输入，不会在 `/sys/kernel/btf/vmlinux` 注册原生内核 BTF；第三，fentry/fexit、struct_ops、kfunc 等依赖内核实际 BTF 的能力仍然不适用。因而本书对 4.19.x 的结论只能写成“外部 BTF 实验性兼容子集”，不能写成“Chapter 8/17 全量兼容”。完整命令见 [`book/runtime/kernel-matrix/build-external-btf.sh`](../runtime/kernel-matrix/build-external-btf.sh) 与附录 C。
+
 ### 5.7 模块 BTF 与 attach_btf_obj_fd:第二层说明书的用法
 
 1.4 的双层实况在此落地:模块自带 split BTF(增量,接续 vmlinux 的 ID 编址——本机模块抽样首行 `[170551]`,恰在 vmlinux 最大 ID `[170550]` 之后,本机实况)。谁消费它?追**模块内**符号的程序:fentry/fexit 挂到某模块的函数时,attach 目标的类型 ID 要在**该模块的 BTF** 里解析,加载参数用 `attach_btf_obj_fd`(include/uapi/linux/bpf.h:1461,v6.6.78)带走这份 BTF 的 fd——uapi 注释原话「or valid module BTF object fd or 0 to attach to vmlinux」(:1460):0 给 vmlinux,fd 给模块。链路三站:libbpf 解析 attach 目标时,`find_kernel_btf_id`(libbpf.c:9359,v6.6.78)在 vmlinux 落空后调 `load_module_btfs`(libbpf.c:5507,调用点 :9374)——按 BTF ID 逐个取回内核里的模块 BTF fd、逐模块比对,命中模块的 `mod->fd`(:9383)缓存进 `prog->attach_btf_obj_fd`(libbpf.c:6875);内核侧加载时 `btf_get_by_fd(attr->attach_btf_obj_fd)` 取回(kernel/bpf/syscall.c:2641),并校验确属内核 BTF(`btf_is_kernel`,:2644)。公开 API `btf__load_module_btf`(tools/lib/bpf/btf.h:118 导出;btf.c:4809 按名拼 `/sys/kernel/btf/<模块名>` 解析 split BTF)是用户态自用的解析入口,不在 attach 自动链上——libbpf 内部对它零调用。它与四节的补丁通道并行不悖:追内核类型的 CO-RE 重定位不受影响——4.3 的候选查找本来就先 vmlinux 后模块(:8391/:8400)。
