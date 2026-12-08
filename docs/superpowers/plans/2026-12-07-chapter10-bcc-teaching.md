@@ -130,9 +130,9 @@ base-ref: 755b55220f9cc196dc09e24ff67ef2ac85b55566
 - Consumes: Task 1–6 全部产物;ch09 README 形态(目录表/环境前提/验证状态说明三段)。
 - Produces: chapter-10 README 含「最近一次全量验证」行(verify-build.sh 实跑 PASS/FAIL 数字+日期,同 ch09 README :52 口径);全章可交付状态。
 
-- [ ] **Step 1(实施):** ①五条教学需求逐条自查表写进任务登记:实质中文叙述+集成示例(矩阵 261/263/264)、可视化(266)、排错(267)、总结参考(267)、五层环境+原理注解+双视角+exercises 参考实现(STYLE 四条教学规范)——逐条给出对应小节号;②`book/examples/chapter-10/README.md`:目录结构表(00-env/01-exec-count/exercises/scripts+各自主题/挂载点/输出机制)、环境前提(check-env.sh 用法)、统一「构建」模式说明(BCC 无构建→编译级=BPF() 构造探针,口径与 verify-build.sh 一致)、验证状态说明;③全章交叉链接逐条解析(wc -m、相对路径 ../examples/..)0 断链。
-- [ ] **Step 2(验证):** 篇幅终查 wc -m ∈ [40000,55000](超上限按 Task 6 登记的压缩预案执行并复跑断链;低于下限先查六件套走读深度不足再补);禁语全章 grep 零命中(「已验证通过/验证通过/计划代码/计划脚本/待补」);三标注在场抽查 ≥6 处;verify-build.sh 复跑全绿并将结果回填 README。
-- [ ] **Step 3(提交):** `git commit -m "docs(ch10): 教学标准自查与 README 回填断链清零"`
+- [x] **Step 1(实施):** ①五条教学需求逐条自查表写进任务登记:实质中文叙述+集成示例(矩阵 261/263/264)、可视化(266)、排错(267)、总结参考(267)、五层环境+原理注解+双视角+exercises 参考实现(STYLE 四条教学规范)——逐条给出对应小节号;②`book/examples/chapter-10/README.md`:目录结构表(00-env/01-exec-count/exercises/scripts+各自主题/挂载点/输出机制)、环境前提(check-env.sh 用法)、统一「构建」模式说明(BCC 无构建→编译级=BPF() 构造探针,口径与 verify-build.sh 一致)、验证状态说明;③全章交叉链接逐条解析(wc -m、相对路径 ../examples/..)0 断链。
+- [x] **Step 2(验证):** 篇幅终查 wc -m ∈ [40000,55000](超上限按 Task 6 登记的压缩预案执行并复跑断链;低于下限先查六件套走读深度不足再补);禁语全章 grep 零命中(「已验证通过/验证通过/计划代码/计划脚本/待补」);三标注在场抽查 ≥6 处;verify-build.sh 复跑全绿并将结果回填 README。
+- [x] **Step 3(提交):** `git commit -m "docs(ch10): 教学标准自查与 README 回填断链清零"`
 
 ### Task 8: main-agent 主审(定位与可复制性)+ tasks.md 勾选收口(矩阵 268)
 
