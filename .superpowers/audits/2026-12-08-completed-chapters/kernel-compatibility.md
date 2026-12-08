@@ -13,6 +13,17 @@
 | 6.6 | 计划中的主要兼容目标；需确认 BTF、bpf_link、TC clsact、CO-RE | 应运行 Chapter 2–4、7–9、17 的关键路径 | 未证实运行 |
 | 7.x | 当前编译机检：Chapter 2 `4/4`、3 `11/11`、4 `13/13`、9 `13/13`、17 `9/9` | 当前主会话无 root；加载/触发/清理未完成 | 编译级已证，运行级未证 |
 
+## 走读树迁移复测
+
+使用在场的 `/work/linux/linux-6.6.163` 覆盖 `WALK_TREE` 后：
+
+- Chapter 5：`TOTAL=43 PASS=43 FAIL=0`，exit 0。
+- Chapter 6：`TOTAL=32 PASS=32 FAIL=0`，exit 0。
+- Chapter 7：`TOTAL=44 PASS=43 FAIL=1`，唯一失败为 `kernel/bpf/verifier.c|fn = env->ops->get_func_proto(func_id, env->prog)` 符号未命中。
+- Chapter 8：`TOTAL=38 PASS=38 FAIL=0`，exit 0。
+
+这证明主要阻塞是默认树路径失效和版本锚点漂移；Chapter 7 仍有一条真实符号漂移需要按 v6.6.163 重新落锚。
+
 ## 已发现的阻塞
 
 Chapter 5–8 的 `verify-citations.sh` 全部失败，不是源码命令失败，而是脚本默认使用不存在的源码树：
@@ -28,7 +39,7 @@ WALK_TREE=/work/linux/linux-6.6.78
 /work/linux/linux-6.6.163
 ```
 
-因此 Chapter 5–8 的静态走读证据当前不可复现。正文和 README 仍大量引用 `v6.6.78`，需要先完成源码树版本迁移或提供该树，再谈章节验收。
+因此默认命令下 Chapter 5–8 的静态走读证据不可复现。使用 v6.6.163 覆盖参数后，Chapter 5/6/8 已可机检，Chapter 7 仍有一条符号锚点未迁移。正文和 README 仍大量引用 `v6.6.78`，需要统一完成版本迁移并更新行号/版本标签，再谈章节最终验收。
 
 ## 运行级验收门槛
 

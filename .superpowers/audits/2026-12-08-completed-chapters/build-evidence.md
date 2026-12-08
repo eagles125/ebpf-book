@@ -33,3 +33,5 @@ kernel.unprivileged_bpf_disabled=2
 ## 解释
 
 Chapter 2、3、4、9、17 的结果只证明当前 7.x 环境的编译级闭环；没有证明 root 加载、挂载、事件触发或网络清理。Chapter 5–8 的失败属于走读树路径/版本证据失配，不能当成源代码本身全部错误，但在修复树版本或提供 v6.6.78 之前不能声称其引用可重复。
+
+补测：将 `WALK_TREE=/work/linux/linux-6.6.163` 注入后，Chapter 5 `43/43`、Chapter 6 `32/32`、Chapter 8 `38/38` 通过；Chapter 7 `43/44`，剩余 1 条 `verifier.c` helper-proto 符号锚点漂移。

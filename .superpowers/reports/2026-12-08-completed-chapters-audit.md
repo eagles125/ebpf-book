@@ -21,6 +21,8 @@
 
 ### IMPORTANT-1：Chapter 5–8 的走读证据不可复现
 
+补测证据：将 `WALK_TREE=/work/linux/linux-6.6.163` 注入后，Chapter 5 `43/43`、Chapter 6 `32/32`、Chapter 8 `38/38` 通过；Chapter 7 `43/44`，仅剩一条 `verifier.c` helper-proto 符号锚点漂移。
+
 证据：
 
 - 在场源码树：`/work/linux/linux-4.19.325`、`/work/linux/linux-6.6.163`。
@@ -31,7 +33,7 @@
   - Chapter 7：`TOTAL=44 PASS=0 FAIL=44`
   - Chapter 8：`TOTAL=38 PASS=0 FAIL=38`
 
-影响：这些章节不能在当前仓库环境中按 README 重现源码行号和切片结果。建议统一迁移到在场的 v6.6.163，并重新锚定正文、README、citations.txt 和脚本；或者恢复精确的 v6.6.78 源码树。
+影响：默认命令仍不能按 README 重现；迁移到 v6.6.163 后大部分脚本可运行，但 Chapter 7 仍需重新锚定一条符号。建议统一迁移正文、README、citations.txt 和脚本到在场树，并把版本标签从 v6.6.78 改成实际树版本。
 
 ### IMPORTANT-2：运行级验收尚未覆盖 4.19.x–7.x
 
