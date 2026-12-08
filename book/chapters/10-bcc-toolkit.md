@@ -643,3 +643,111 @@ sed -n '25,28p;52p;67,70p' book/examples/chapter-10/01-exec-count/exec_count.py
 1. 为什么 key 选 comm 而不是 pid?想再按「线程」区分计数,key 与取值处各改什么?——提示:`:16`–`:23` 选型注释;pid_tgid 低 32 位才是线程 id;key 结构加字段、`:36` 处多取一次值,聚合粒度随之变细(练习 1 就是 comm→(uid, comm) 扩维的先例)。
 2. `count_execve` 为什么不带 `syscall__` 前缀,execsnoop 的入口却带?——提示:`:30` 本探针不取 syscall 参数,raw pt_regs 即可;§3.1 规则三——前缀只在 C 侧要展开 syscall 参数时才需要。
 3. 探针输出 `could not open bpf map: counts, error: Operation not permitted` 且无 clang error 行:失败落在五环的哪一环?为什么判「编译级通过」而不是失败?——提示:环 3 map 创建 EPERM=加载级权限面(环 2 无 error 行);按判别级口径计编译级通过,§4.2 opensnoop 通过档同判据——非 root 下这不是故障,是权限档的预期现场。
+
+## 8. BCC 与 libbpf:两条路线的分工与取舍
+
+机制本章已拆完:五环结构在 §1.1,运行时编译与 CO-RE 的三坐标差异(编译时机、类型来源、交付形态)在 §1.2。本节只做取舍,不重讲机制——每条论据都回指本章已落成的实证;与 §1.2 表分工:那张表按机制维度,本节按场景维度。
+
+**BCC 路线的两笔收益。** 其一,**开发即写即用**:交付物就是 Python 源码(§1.2 第三坐标),无 make、无骨架头、无产物落盘——§7 的 exec_count 约 80 行即成一件完整工具,改一行字符串下次运行即生效。其二,**参数进 C 的拼装能力**:选项改写占位符(4.1 `:222`)、按选项追加直方图声明(4.3 `:202`)、乃至 `BPF.kernel_struct_has_field` 当场问本机 BTF 再定字段名(4.3 `:253`–`:256`)——「程序随机器微调」在 BCC 是编译前的字符串加工,libbpf 的静态产物没有对应物。
+
+**BCC 路线的一笔代价,本机已付。** 代价是每次运行都依赖目标机内核头在场**且自洽**(§1.2 表「可移植性」行)。§1.3 预告的两类缺口就是代价的现场:fs.h `static_assert` 挡住 execsnoop/biolatency/biosnoop(§4.1/§4.3/§4.4),ns_common `ns_id` 挡住 tcpconnect/tcptracer(§5.1/§5.2)——同一台机器、同一套 0.29.1 包,六件套五件编译不过、只有 opensnoop 走到环 3(§4.2)。同一时期,第 9 章同机的 libbpf 示例编译级机检 PASS=13 FAIL=0(其「3. eBPF 开发环境搭建」层⑤)——三步链编译期只吃 `vmlinux.h`(层②),根本不 include 这两个头。两条路线的差距不是文档里「可移植性」四个字,而是本机当天可复现的通过/受阻分野。
+
+**libbpf/CO-RE 路线的镜像代价。** 收益=一次编译到处运行,失败面前移到开发机;代价=开发链长(`clang -target bpf`→`gen skeleton`→`gcc` 三步加 Makefile,第 9 章层②)且每次改代码都要重跑构建链;失败面换成 BTF 缺失与重定位失败(§1.2 表「典型失败面」行,机制第 8 章已拆)。一句话:BCC 把适配复杂度挪到目标机内核头,libbpf 把它挪进构建链与加载期。
+
+**工程上的常见节奏是两路线接力:**验证期用 BCC(改一行即见效果,§7 动手块三步即复跑),定型后把内嵌 C 迁到 libbpf/CO-RE 的 `.bpf.c` 固化——迁移工作量集中在 §3.1 规则二(`BPF_*` 宏→`.maps` 段声明,与第 9 章「9. 捕获进程打开文件信息 perf_event 篇」对照)与规则三(前缀→`get_syscall_fnname`),内核态逻辑几乎直搬。
+
+**选型建议表**(理由列逐行落到本章可证事实,泛泛优劣不列):
+
+| 场景 | 建议路线 | 理由(本章实证) |
+|---|---|---|
+| 教学上手、验证一个探针想法 | BCC | 写即用:exec_count 80 行成完整工具(§7);但 include 以 ptrace.h+sched.h 为限(§3.2 探针红线),顺手多 include fs.h 在本机必死(§4.1) |
+| 程序要按运行时选项改写 | BCC | 占位符替换、条件声明、BTF 现场询问是环 1 天然能力(4.1 `:222`、4.3 `:202`/`:253`);libbpf 产物静态,只能预编多份或靠加载期重定位 |
+| 工具分发到内核版本不可控的机器群 | libbpf/CO-RE | BCC 在每台目标机重演头依赖:本机五件受阻即反例(§1.3);CO-RE 一次编译到处运行(第 9 章层②) |
+| 目标机内核头不自洽(本机即此档) | libbpf/CO-RE 优先 | BCC 侧只剩窄 include 工具可用(§1.3 三档境遇);或先按 §9.1 处置路径升级头/适配,再回 BCC |
+| 生产环境长期驻留的观测 agent | libbpf/CO-RE | 编译只发生一次,目标机不装内核头与 clang;BCC 每次启动重编译,依赖与延迟都进运行时(§1.2) |
+| 应急排查、用现成发行版工具包 | BCC 包 | 128 件 `*-bpfcc` 即装即用(§2.3);内核大版本升级时 §9 两类问题(头缺口、符号漂移)会重演,升级包需同步对齐内核头 |
+
+两条之外还有第三条路线:**bpftrace** 一行式。本机 `/usr/sbin` 下已有 39 个同名 `.bt` 工具(§2.3)可作对照样本——它把「写一个探针」压缩成一行 DSL,介于「BCC 写 Python+C」与「libbpf 写三步链」之间;第 11 章专述,本章只立此预告。
+
+**检查点**(自测后看提示):
+
+1. 本机五件受阻,能否据此断言「BCC 劣于 libbpf」?——提示:不能;分野的条件是内核头在场且自洽(§1.2),换一台头匹配的机器,五件都可能是通过档——选型看交付场景(上表),不看单机样本。
+2. `kernel_struct_has_field`(4.3 `:253`)为什么在 libbpf 路线没有直接对应物?——提示:BCC 编译发生在目标机运行时,当场可问本机 BTF;libbpf 的对应能力是加载期重定位(第 8 章),但产物在开发期已定,「当场改程序」不存在。
+
+## 9. 常见问题与排错
+
+排错第一步是**按环归因**:失败输出落在五环哪一环,决定查下面哪一类。判别口诀即 §4.2 检查点 1 的展开——stderr 首条 clang `error:` 行=环 2 编译面(9.1);`could not open bpf map: ...`=环 3 权限面(9.2);attach 类报错=环 4 挂载面(9.3)。三类各给一条「现象→归因→处置」闭环,证据一律回指本章已摘录的本机真实输出。
+
+### 9.1 编译类:内核头不自洽(fs.h static_assert 与 ns_common ns_id)
+
+**现象。** 工具启动即退(exit=1),stderr 首条 `error:` 行分两型——fs.h `static_assert` 型与 ns_common `ns_id` 型;伴随的 clang warning 行不是失败原因,归因以首条 error 为准。fs.h 型摘录如下(§4.1 同文;两型全文分别见 §4.1/§5.1 动手块):
+
+```console
+$ /usr/sbin/execsnoop-bpfcc          # 本机非 root 实测输出(§4.1 同文摘录,exit=1;warning 行略)
+include/linux/fs.h:2434:15: error: static assertion failed due to requirement 'sizeof(struct filename) % 64 == 0': sizeof(struct filename) % 64 == 0
+```
+
+**归因。** 缺口不在六件套的 C 代码,在本机内核头(linux-headers-7.0.0-44-generic)自身不自洽。§3.2 两支缺口探针把归因从「工具」收窄到「头」:只加 `linux/fs.h` 即复现 fs.h 型,只加 `net/sock.h` 即复现 ns_common 型;与 (v6.6.163) 走读树对照(§3.2:同断言在 6.6 树行号与措辞都不同、该树 `ns_common.h` 无 `ns_id` 引用)说明这是**版本特定的头不自洽**,不是 BCC 用法错误。
+
+**处置(方法论级——本机未执行升级,以下为路径,不是已完成动作)。** 三条:①升级对齐——把 bpfcc-tools 与内核头升到相互匹配的版本(§2.6 各发行版官方文档口径),上游对新头的适配随后续发布跟进;②适配头——按 §3.1 规则一「够用为限」缩窄自己程序的 include,§7 exec_count 以 ptrace.h+sched.h 为限即是本机可复现的绕行实例;③换路线——头修不了时按 §8 表切 libbpf/CO-RE。处置是否生效用 §3.2 探针判定:缺口探针由预期-FAIL 翻转为 OK 即缺口消失(§2.5 结论 [1] 的翻转判据)。
+
+### 9.2 权限类:环 3 起 EPERM——map 创建失败与 tracefs 不可达
+
+**现象。** 编译已过的程序(opensnoop §4.2;exec_count 与三项练习 §7)在 `BPF(text=)` 行内报 `could not open bpf map: infotmp/counts/events, error: Operation not permitted`——输出里**没有任何 clang `error:` 行**,这一点是与 9.1 区分的判别特征。
+
+**归因。** `bpf(BPF_MAP_CREATE)` 被内核拒绝,判据即 check-env.sh ④段实测输出(§2.1 同文,三行分别锁 uid 档位、非特权加载开关、tracefs 可达性,任一不满足,环 3 加载与依赖 tracefs 的环 4 挂载都无从发生):
+
+```console
+$ bash book/examples/chapter-10/00-env/check-env.sh        # 本机非 root 实测输出(§2.1 同文,摘 ④ 段一行)
+OK    kernel.unprivileged_bpf_disabled=2(与基线一致:非特权加载彻底禁用,[2] 加载级全部预期档)
+```
+
+**处置。** 本机口径是**预期档声明**而非修复:第 9 章「3. eBPF 开发环境搭建」层③已说死 `unprivileged_bpf_disabled=2` 下不存在「不 root 降级运行」路径,本章同口径(§2.1 权限矩阵)。学习路径照走:编译级探针(§3.2)与 EPERM 判别级证据(§7 三分类——`could not open bpf map` 且无 clang error 行即计编译级通过)全部无 root 可复现;运行级验证留待满足 §2.1 权限矩阵的特权机,输出按「预期输出示例/运行级待验证」标注。特权机上若仍 EPERM,复核 `unprivileged_bpf_disabled` 值与 `CAP_BPF`/`CAP_PERFMON` 能力集(§2.1 矩阵中档)。
+
+### 9.3 挂载点类:符号名随内核演进(blk_account_io_start 一族)
+
+**现象(方法论级——本机受阻档未走到环 4,现场按 §4.3 证据推演)。** 特权机上 attach 报找不到 kprobe 符号,或挂到了不期望的变体上:同一逻辑挂点在不同内核叫不同名字,或被拆出 `.part.0` 类后缀。
+
+**归因。** 内核函数随版本 inline、改名、拆分,硬编码符号名的工具升级后挂空。biolatency/biosnoop 的应对是「符号在场性分支+tracepoint 兜底」兼容链(§4.3 `:271`–`:296`、§4.4 `:336`–`:350`):先探 `__blk_account_io_start`,再退 `blk_account_io_start`,都不在场挂 tracepoint `block:block_io_start`。
+
+**处置判别法(方法论级)。** 用 kallsyms 做符号名探测,两条纪律:①`grep -cw <符号> /proc/kallsyms` 数命中,`.part.0` 后缀变体**不算**精确命中——BCC 按 `re.fullmatch` 匹配挂载符号(实现 `/usr/lib/python3/dist-packages/bcc/__init__.py:760`,§4.3 已落过),本机 `blk_account_io_done` 计 1 命中的恰是 `.part.0` 变体;②tracepoint 兜底看 `__traceiter_*` 在场性(本机 `__traceiter_block_io_start`/`__traceiter_block_io_done` 可见,§4.3)。`.part.0` 计入陷阱的实测(§4.3 同文):
+
+```console
+$ grep -cw blk_start_request /proc/kallsyms; grep -cw blk_account_io_done /proc/kallsyms    # 本机非 root 实测输出(§4.3 同文)
+0
+1
+```
+
+六件套挂载点符号的完整探测摘录在 §4.1/§4.2/§4.3/§4.4/§5.1/§5.2 各动手块,方法一致;非 root 下 kallsyms 地址置零但符号名在场,判别不受影响。
+
+**三类之上的共同纪律。** 排错先跑 `check-env.sh` 看三档结论(§2.5):[1] 编译级 FAIL → 先查 9.1;[2] 加载级档位未变而程序报 EPERM → 9.2 属预期现场,不是故障;[3] 走读级 FAIL(六件套或走读树缺件)→ 先补环境再谈排错。三档结论把「环境问题」与「程序问题」分开,避免在错误层面改代码。
+
+## 完整章节验收清单
+
+示例资产(00-env 自检、verify-build 机检、01-exec-count 与三项练习)已落地,编译级/判别级验证在本机无 root 复现(§7);以下清单用于完整章节定稿前的最终验收:
+
+- [x] 五层环境阐述落到命令、表与自检脚本对应段(§2.1–§2.6)。
+- [x] 全链五环逐环给出六件套真实行号坐标,`sed -n` 可复核(§1.1)。
+- [x] 运行时编译与 CO-RE/三步链的三坐标差异与对照表(§1.2)。
+- [x] 两类编译缺口先行预告并逐工具落证:fs.h 型(§4.1/§4.3/§4.4)、ns_common 型(§5.1/§5.2)(§1.3)。
+- [x] 三支最小探针复现两类缺口,并给出 (v6.6.163) 树对照(§3.2)。
+- [x] 六件套逐件四段走读,C 侧/Python 侧到行号级,挂载点符号证据在场(§4/§5)。
+- [x] 生命周期时间线与挂载点/事件源/输出机制/证据四列总表(§6)。
+- [x] 自定义程序 exec_count 逐段走读,判别级三分类闭环(§7)。
+- [x] 路线取舍对照与选型建议表逐行给理由(§8)。
+- [x] 排错三类「现象→归因→处置」闭环,真实输出可回指(§9)。
+- [ ] 在特权 Linux 环境完成六件套与 exec_count 的运行级验证(或保持显式标注)。
+- [ ] 两类缺口在头文件匹配的机器上复核消失:§3.2 缺口探针由预期-FAIL 翻转为 OK(§9.1 处置判据)。
+
+## 10. 总结
+
+本章沿 BCC 前端路线把读者从一条命令带到行号级走读:五环结构(§1.1)给出每一环在六件套里的真实坐标;三坐标差异(§1.2)立起两条路线的骨架;五层环境(§2)与三支最小探针(§3.2)把「BCC 的成败系于目标机内核头」从立论落到本机两类缺口的实证;六件套逐件走读(§4/§5)与生命周期总表(§6)把静态结构串成时间线;exec_count(§7)证明同一方法论可自写复用;§8 给出路线选型,§9 收口排错,学习目标五条各自兑现于对应小节。主线一句话:**BCC 用「运行时编译+内核头在场且自洽」换「写即用」——这笔交换是否划算取决于目标机内核头,本章从立论(§1.3)、实证(§3.2/§4/§5)到排错(§9)全程只论证了这一件事。** 运行级验证在特权机完成后再复走五环;第三条路线 bpftrace 一行式由第 11 章接棒。
+
+## 11. 本章参考来源
+
+- BCC 官方文档(iovisor/bcc 仓库 `docs/`):`tutorial.md`(工具教学索引,六件套上游原文所在)、`reference_guide.md`(`BPF_*` 宏与绑定 API 语义)。
+- bpfcc-tools 包文档(本机安装位):`/usr/share/doc/bpfcc-tools/`(README.Debian、examples/;`dpkg -L bpfcc-tools` 可复核 128 件清单)。
+- Linux 内核源码树 v6.6.163(走读树):`kernel/bpf/syscall.c`(bpf 系统调用与 `bpf_prog_load`)、`kernel/trace/bpf_trace.c`(probe read helper)、`kernel/bpf/helpers.c`、`fs/exec.c`、`fs/open.c`、`block/blk-mq.c`、`net/ipv4/tcp_ipv4.c`、`net/ipv4/tcp.c`、`net/ipv4/inet_connection_sock.c`——正文 (v6.6.163) 行号坐标出处。
+- Linux kernel documentation:`Documentation/bpf/`(BPF 系统调用、map、helper 语义)、`Documentation/trace/`(kprobes/tracepoint 挂载机制,§9.3 兜底分支依据)。
+- Python 绑定实现:`/usr/lib/python3/dist-packages/bcc/__init__.py`(bpfcc-tools 0.29.1,`get_kprobe_functions` 的符号匹配,§9.3 判别法依据)。
+- 章节回指:第 8 章(CO-RE 机制与加载期重定位)、第 9 章「3. eBPF 开发环境搭建」层②/层③(三步构建链与权限档口径)、第 9 章「9. 捕获进程打开文件信息 perf_event 篇」(perf buffer 的 libbpf 侧对照)。
