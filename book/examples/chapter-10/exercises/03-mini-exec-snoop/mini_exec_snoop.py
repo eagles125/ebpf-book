@@ -79,7 +79,7 @@ if __name__ == '__main__':
 
     total = 0
 
-    def print_event(ctx, data, size):
+    def print_event(cpu, data, size):
         global total
         event = b["events"].event(data)
         total += 1

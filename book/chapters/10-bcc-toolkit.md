@@ -24,15 +24,17 @@
 
 ## 实验目录(已落地)
 
-本章的走读对象是发行版包安装的系统脚本,`book/examples/` 不复制其副本;示例资产目前是环境自检与章级机检两件:
+本章的走读对象是发行版包安装的系统脚本,`book/examples/` 不复制其副本;示例资产含环境自检、自定义程序、三项练习与章级机检:
 
 ```text
 book/examples/chapter-10/
   00-env/check-env.sh            五段环境自检 + 三档结论([1] 编译级/[2] 加载级/[3] 走读级)
-  scripts/verify-build.sh        章级编译级机检(断言①–⑤,FAIL≠0 时 exit 1)
+  01-exec-count/                 自定义程序 exec_count(§7 逐段走读)
+  exercises/                     三项练习(uid 维度/perf 流式/mini-exec-snoop)参考实现
+  scripts/verify-build.sh        章级编译级机检(断言①–⑨,FAIL≠0 时 exit 1)
 ```
 
-两件均无 root 可复现:`check-env.sh` 只探测、只编译探针、不加载任何 BPF 程序;`verify-build.sh` 在其上做五条断言并给汇总退出码。本机 2026-12-08 复跑:`check-env.sh` exit 0(摘录见 §2/§3),`verify-build.sh` PASS=5 FAIL=0。
+均无 root 可复现:`check-env.sh` 只探测、只编译探针、不加载任何 BPF 程序;`verify-build.sh` 在其上做九条断言并给汇总退出码。本机 2026-12-09 复跑:`check-env.sh` exit 0(摘录见 §2/§3),`verify-build.sh` PASS=9 FAIL=0。
 
 ## 1. BCC 架构与运行时编译
 
@@ -608,7 +610,7 @@ t6  Ctrl-C:退出即卸载(§2.4);连接表随 map 释放(§5.2)
 
 ## 7. 自定义 BCC Python 程序:exec_count 逐段走读
 
-前六节把六件套拆到了行号级,本节把同一套方法论用于一段自写程序:示例资产 [`01-exec-count/`](../examples/chapter-10/01-exec-count/),约 80 行——内核态把 execve 按进程名计数进一张哈希表,用户态 Ctrl-C 后按次数降序打印。它是六件套「`bpf_text` + 绑定」结构的最小自写版,「正文与实物同一坐标」:下文行号即 `exec_count.py` 文件行,`sed -n` 可复核。
+前六节把六件套拆到了行号级,本节把同一套方法论用于一段自写程序:示例资产 [`01-exec-count/`](../examples/chapter-10/01-exec-count/),约 70 行——内核态把 execve 按进程名计数进一张哈希表,用户态 Ctrl-C 后按次数降序打印。它是六件套「`bpf_text` + 绑定」结构的最小自写版,「正文与实物同一坐标」:下文行号即 `exec_count.py` 文件行,`sed -n` 可复核。
 
 **C 侧逐段。** 内嵌 C 从 `:12` 的 `bpf_text = """` 开始,include 只有 `:13`–`:14` 两行 `ptrace.h`+`sched.h`——正是 §3.2 三支探针量出的本机 include 红线:execsnoop 的第三行 fs.h(`:105`)在本机头 `fs.h:2434` 的 static_assert 处必死,自写程序没有理由把缺口引进门;需要文件名一类字符串时用 `bpf_probe_read_user_str` 直读即可(练习 3 不含 fs.h 便是实例)。`:24`–`:26` key 结构 `struct comm_key` 一个字段 `char comm[16]`(`TASK_COMM_LEN`),`:25` 括注截断语义——超 15 字节的进程名截断到 15 字节,截断名合并计数。`:28` `BPF_HASH(counts, struct comm_key, u64);` 的选型理由写在 `:16`–`:23` 的注释里:key 空间是「本机出现过的进程名」,稀疏、事先不可枚举,ARRAY 的定长下标放不下;不用 pid 作 key——`bpf_get_current_pid_tgid()` 高 32 位是 tgid(用户态 PID)、低 32 位是线程 id,条目数随 pid 增长不收敛,且同名进程无法聚合。表名 counts 即 `:56` Python 侧取用名(§3.3 惯性一)。探针函数 `count_execve`(`:30`)不带 `syscall__` 前缀:本探针只取 comm,不需要展开 syscall 参数,raw pt_regs 即可——规则三的另一面,前缀只在 C 侧要 syscall 参数时才需要。`:32` key 零初始化,与 `bpf_get_current_comm` 的补零约定(strscpy_pad,helpers.c:253,v6.6.163)成对;`:36`–`:37` 是 helper 失败模式的纪律:返回负数(current task 不可用等场景)即丢弃本事件,不给统计掺噪声;`:40` `lookup_or_try_init` 的 try 语义不覆盖并发写入的初值,`:41`–`:42` `__sync_fetch_and_add` 同步加法——SMP 下裸 `+=1` 会被并发丢更新。
 
@@ -629,7 +631,7 @@ t6  Ctrl-C:退出即卸载(§2.4);连接表随 map 释放(§5.2)
 
 ```bash
 # ①编译级探针:make check(make 封装,与 verify-build.sh 断言⑥同判别)
-cd book/examples/chapter-10/01-exec-count && make check
+(cd book/examples/chapter-10/01-exec-count && make check)
 # ②同一判别的裸探针——逐字探针模式原样跑,输出按三分类判读
 python3 -I -c "from bcc import BPF; import importlib.util as u; s=u.spec_from_file_location('x','book/examples/chapter-10/01-exec-count/exec_count.py'); m=u.module_from_spec(s); s.loader.exec_module(m); BPF(text=m.bpf_text); print('COMPILE OK')"
 # ③行号坐标复核:正文引用处逐点 sed -n
@@ -648,7 +650,7 @@ sed -n '25,28p;52p;67,70p' book/examples/chapter-10/01-exec-count/exec_count.py
 
 机制本章已拆完:五环结构在 §1.1,运行时编译与 CO-RE 的三坐标差异(编译时机、类型来源、交付形态)在 §1.2。本节只做取舍,不重讲机制——每条论据都回指本章已落成的实证;与 §1.2 表分工:那张表按机制维度,本节按场景维度。
 
-**BCC 路线的两笔收益。** 其一,**开发即写即用**:交付物就是 Python 源码(§1.2 第三坐标),无 make、无骨架头、无产物落盘——§7 的 exec_count 约 80 行即成一件完整工具,改一行字符串下次运行即生效。其二,**参数进 C 的拼装能力**:选项改写占位符(4.1 `:222`)、按选项追加直方图声明(4.3 `:202`)、乃至 `BPF.kernel_struct_has_field` 当场问本机 BTF 再定字段名(4.3 `:253`–`:256`)——「程序随机器微调」在 BCC 是编译前的字符串加工,libbpf 的静态产物没有对应物。
+**BCC 路线的两笔收益。** 其一,**开发即写即用**:交付物就是 Python 源码(§1.2 第三坐标),无 make、无骨架头、无产物落盘——§7 的 exec_count 约 70 行即成一件完整工具,改一行字符串下次运行即生效。其二,**参数进 C 的拼装能力**:选项改写占位符(4.1 `:222`)、按选项追加直方图声明(4.3 `:202`)、乃至 `BPF.kernel_struct_has_field` 当场问本机 BTF 再定字段名(4.3 `:253`–`:256`)——「程序随机器微调」在 BCC 是编译前的字符串加工,libbpf 的静态产物没有对应物。
 
 **BCC 路线的一笔代价,本机已付。** 代价是每次运行都依赖目标机内核头在场**且自洽**(§1.2 表「可移植性」行)。§1.3 预告的两类缺口就是代价的现场:fs.h `static_assert` 挡住 execsnoop/biolatency/biosnoop(§4.1/§4.3/§4.4),ns_common `ns_id` 挡住 tcpconnect/tcptracer(§5.1/§5.2)——同一台机器、同一套 0.29.1 包,六件套五件编译不过、只有 opensnoop 走到环 3(§4.2)。同一时期,第 9 章同机的 libbpf 示例编译级机检 PASS=13 FAIL=0(其「3. eBPF 开发环境搭建」层⑤)——三步链编译期只吃 `vmlinux.h`(层②),根本不 include 这两个头。两条路线的差距不是文档里「可移植性」四个字,而是本机当天可复现的通过/受阻分野。
 
@@ -660,7 +662,7 @@ sed -n '25,28p;52p;67,70p' book/examples/chapter-10/01-exec-count/exec_count.py
 
 | 场景 | 建议路线 | 理由(本章实证) |
 |---|---|---|
-| 教学上手、验证一个探针想法 | BCC | 写即用:exec_count 80 行成完整工具(§7);但 include 以 ptrace.h+sched.h 为限(§3.2 探针红线),顺手多 include fs.h 在本机必死(§4.1) |
+| 教学上手、验证一个探针想法 | BCC | 写即用:exec_count 70 行成完整工具(§7);但 include 以 ptrace.h+sched.h 为限(§3.2 探针红线),顺手多 include fs.h 在本机必死(§4.1) |
 | 程序要按运行时选项改写 | BCC | 占位符替换、条件声明、BTF 现场询问是环 1 天然能力(4.1 `:222`、4.3 `:202`/`:253`);libbpf 产物静态,只能预编多份或靠加载期重定位 |
 | 工具分发到内核版本不可控的机器群 | libbpf/CO-RE | BCC 在每台目标机重演头依赖:本机五件受阻即反例(§1.3);CO-RE 一次编译到处运行(第 9 章层②) |
 | 目标机内核头不自洽(本机即此档) | libbpf/CO-RE 优先 | BCC 侧只剩窄 include 工具可用(§1.3 三档境遇);或先按 §9.1 处置路径升级头/适配,再回 BCC |

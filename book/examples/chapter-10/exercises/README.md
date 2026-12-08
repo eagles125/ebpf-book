@@ -33,7 +33,7 @@
 
 运行任何练习都需要 root(加载与挂载);非 root 且 `unprivileged_bpf_disabled=2` 时 `BPF()` 构造在 map 创建处 EPERM 属预期(§4.2 opensnoop 同判据,不是故障)。安全警告:本节练习均为只读观测(kprobe/kretprobe,不修改内核行为);但加载未经验证的 eBPF 程序会占用内核资源并影响系统状态,只应在实验环境操作,勿在生产主机随意加载。
 
-一键全量编译级验证:`bash ../scripts/verify-build.sh`(断言①–⑨:00-env 自检 + 六件套路径 + 三支基线探针 + 01-exec-count + 三项练习逐项编译级探针)。
+一键全量编译级验证:`bash ../scripts/verify-build.sh`(断言①–⑨:00-env 自检 + 六件套路径 + 基线/缺口探针两支与目录探测负路径 + 01-exec-count + 三项练习逐项编译级探针)。
 
 ## 验证状态汇总
 

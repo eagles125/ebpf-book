@@ -1,6 +1,6 @@
 # 练习 2:把 execve 观测从计数 map 迁移到 perf buffer 流式上报
 
-第 10 章课后扩展任务 2(新增类):以 01-exec-count(`../../01-exec-count/`)为基线,去掉内核计数 map,每次 execve 经 perf buffer 上报一条 `{pid, comm}` 事件,回调实时逐行打印,计数语义落到用户态累计。通道迁移呼应第 9 章练习 3(`../../chapter-09/exercises/03-ringbuf-to-perf/`,libbpf 侧 ringbuf→perf),本练习是同一主题的 **BCC 侧写法**。
+第 10 章课后扩展任务 2(新增类):以 01-exec-count(`../../01-exec-count/`)为基线,去掉内核计数 map,每次 execve 经 perf buffer 上报一条 `{pid, comm}` 事件,回调实时逐行打印,计数语义落到用户态累计。通道迁移呼应第 9 章练习 3(`../../../chapter-09/exercises/03-ringbuf-to-perf/`,libbpf 侧 ringbuf→perf),本练习是同一主题的 **BCC 侧写法**。
 
 > 防剧透结构:任务与提示在前;`---` 分界线之后才是参考实现思路。建议先只读前半部分、自行实现,再对照后半部分。
 
@@ -23,7 +23,7 @@
 只给「会用到什么」,不给写法:
 
 - `BPF_PERF_OUTPUT` 是 §3.1 规则二的宏之一,六件套里每件都在用(`sed -n '124p' /usr/sbin/execsnoop-bpfcc` 可复核声明位);提交是通道对象的 `perf_submit` 方法(`sed -n '216p' /usr/sbin/execsnoop-bpfcc` 可复核)。
-- 回调签名是 `(ctx, data, size)`,`data` 是原始字节,§3.3 表里「`b["events"].event(data)` 还原结构体」(`execsnoop-bpfcc:279`)负责转回事件类型。
+- 回调签名是 `(cpu, data, size)`(首参是收到该事件的 CPU 编号),`data` 是原始字节,§3.3 表里「`b["events"].event(data)` 还原结构体」(`execsnoop-bpfcc:279`)负责转回事件类型。
 - 主循环直接照抄六件套的标准形态:`open_perf_buffer` 之后 `while 1: perf_buffer_poll()`,KeyboardInterrupt 里收尾(`execsnoop-bpfcc:317`/`:320` 可复核)。
 - 通道 API 对照(与第 9 章练习 3 的 libbpf 侧):`bpf_perf_event_output(ctx, &events, BPF_F_CURRENT_CPU, …)` ↔ BCC 侧 `events.perf_submit(ctx, &data, sizeof(data))`;`perf_buffer__new`/`perf_buffer__poll` ↔ `open_perf_buffer`/`perf_buffer_poll`。声明侧 libbpf 走 `.maps` 段 `BPF_MAP_TYPE_PERF_EVENT_ARRAY`,BCC 侧一个宏。
 - 高频事件注意:execve 在编译/构建负载下可能每秒上百条,回调里做重活会拖慢 perf buffer 消费——本练习回调只做一行打印。

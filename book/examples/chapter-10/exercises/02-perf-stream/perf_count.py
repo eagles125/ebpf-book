@@ -42,8 +42,8 @@ if __name__ == '__main__':
 
     total = 0
 
-    def print_event(ctx, data, size):
-        # 回调签名 (ctx, data, size):data 是原始字节,用 .event() 还原成结构体(execsnoop:279 同款)
+    def print_event(cpu, data, size):
+        # 回调签名 (cpu, data, size):data 是原始字节,用 .event() 还原成结构体(execsnoop:279 同款)
         global total
         event = b["events"].event(data)
         total += 1
