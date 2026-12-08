@@ -318,3 +318,168 @@ bash book/examples/chapter-10/00-env/check-env.sh
 1. execsnoop 的入口函数为什么叫 `syscall__execve` 而不是 `sys_execve`?挂载时两侧各靠什么对齐?——提示:`syscall__` 前缀约定;C 侧函数名按约定交 BCC 对齐,event 侧 `get_syscall_fnname("execve")`(`execsnoop-bpfcc:243`)解析本机符号,`fn_name="syscall__execve"`(`:244`)。
 2. 为什么本章自定义程序的 include 以 `ptrace.h`+`sched.h` 为限?把 `<linux/fs.h>` 加进去会发生什么?——提示:⑤段探针边界;fs.h 在本机头 `:2434` 的 `static_assert` 不成立而编译失败——(v6.6.163) 树断言在 `fs.h:2488`、措辞不同;execsnoop 自己就 include 了 fs.h(`:105`),缺口落到工具本体。
 3. `b["ipv4_count"]` 和 `b.get_table("dist")` 是两套 API 吗?表名从哪来?——提示:同一查找的两种写法;表名即内嵌 C 里 `BPF_HASH(ipv4_count, ...)`/`BPF_HISTOGRAM(dist)` 宏的参数名。
+
+## 4. 工具走读(一):进程、文件与块 IO
+
+§1.1 以 execsnoop 为主线立了五环,§3 拆了字符串写法与绑定 API,本节把两张地图叠到六件套前四件上,逐件走完整条链。四件统一四段:它解决什么问题→代码逐段走读→学生动手(双路径)→检查点。动手双路径:无 root 实测路径摘录本机真实输出(编译错误原文或 EPERM 失败点,2026-12-08 非 root 实跑、exit=1、不加载任何 BPF 程序),root 预期路径标「预期输出示例/运行级待验证」(§2.5 约定)。四件的编译级证据标签先立此存照(方法论来自 §3.2 三支探针):
+
+- **execsnoop=受阻档、biolatency=受阻档、biosnoop=受阻档**:环 2 停在本机内核头 `include/linux/fs.h:2434` 的 static_assert(错误原文见 4.1;4.3/4.4 各自实跑、同文不重贴)。
+- **opensnoop=通过档**:环 2 编译通过,失败点后移到 `BPF(text=)` 内部的 map 创建 EPERM(错误原文见 4.2,失败点判别级证据)。
+
+走读坐标一律「工具名:行号」(bpfcc-tools 0.29.1,`sed -n` 可复核),首次出现给全路径;内核侧锚点钉 (v6.6.163)。
+
+### 4.1 execsnoop:跟踪 exec()——短命进程显形
+
+**它解决什么问题。** 寿命几毫秒的进程最难观察:top 只看到存活者,ps 快照靠调度运气采样。execsnoop(`/usr/sbin/execsnoop-bpfcc`,322 行)把挂点放在 execve 的入口与返回,进程一「变身」就上报。两个常见误区:其一,它不跟踪 fork/vfork——只挂 execve;好在 shell 的每条外部命令最终都落到 execve,「敲过的命令」看得见;其二,`RET` 列不是进程退出码,而是 execve 的返回值,负数即 exec 失败,`-x` 把失败行也显出来(§2.4 表:`-x` 含失败)。
+
+**C 侧逐段。** 内嵌 C 从 `execsnoop-bpfcc:102` 的 `bpf_text = """` 开始,include 三行 `:103`–`:105`(fs.h 正是本件受阻的根源,§3.1 规则一);`:107` `#define ARGSIZE 128` 定参数单段上限,`:109`–`:112` `enum event_type` 区分两类事件。`:114`–`:122` `struct data_t` 七字段——`pid`(`:161` 以 `bpf_get_current_pid_tgid() >> 32` 填,用户态 PID 即内核 tgid)、`ppid`(`:167` 取 `task->real_parent->tgid`,个别内核为 0 时 Python 侧回退查 /proc)、`uid`、`comm`、`type`、`argv`、`retval`;`:124` `BPF_PERF_OUTPUT(events);` 声明事件通道(§3.1 规则二)。入口探测 `syscall__execve`(`:143`,命名约定 §3.1 规则三)把 filename 与 argv 逐段搬出——两跳读取:`:133`–`:140` `submit_arg` 先用 `bpf_probe_read_user`(`:136`)把 `__argv[i]` 这个**指针值**读进来,`__submit_arg`(`:126`–`:131`)再按指针把**字符串**读进 data(`:128`)并 `events.perf_submit` 上报(`:129`);helper 一次只解一层引用,argv 是「指向字符串的指针数组」故必须两跳。`:178` 的 `for (i = 1; i < MAXARG; i++)` 按 `--max-args` 展开模板(环 1),超限走 `:185` 省略号分支;返回侧 `do_ret_sys_execve`(`:190`)在 `:215` 填 `data.retval = PT_REGS_RC(ctx)`、`:216` 上报。helper 内核实现钉版本:`bpf_probe_read_user` 在 `kernel/trace/bpf_trace.c:181`(BPF_CALL_3,v6.6.163);`bpf_get_current_comm`(`:171` 取进程名)在 `kernel/bpf/helpers.c:253`(v6.6.163,`strscpy_pad` 拷 `task->comm`)。
+
+**Python 侧逐段。** `:222` `replace("MAXARG", ...)` 按 `--max-args` 展开上限;`:224`–`:234` 按选项插入或清空 UID_FILTER/PPID_FILTER 占位符;`:236` 容器过滤器整段前置;`:237`–`:239` `--ebpf` 打印拼装结果即退(§3 源抽取探针的机理,行号构成见检查点 2)。开工三行连发:`:242` `b = BPF(text=bpf_text)`(环 2 编译与环 3 加载都在这一行的调用链里)、`:243` `execve_fnname = b.get_syscall_fnname("execve")` 解析本机符号、`:244`/`:245` `attach_kprobe`/`attach_kretprobe` 分别挂 `syscall__execve` 与 `do_ret_sys_execve`(两侧对齐机理 §3.1 规则三)。输出侧:`:254` 格式串定列,`:279` `b["events"].event(data)` 还原结构体,`:282`–`:309` Python 把同一 pid 的多条 EVENT_ARG 事件攒着、EVENT_RET 到达才拼成一行打出,`:317` `open_perf_buffer(print_event)` 注册回调、`:320` `perf_buffer_poll()` 主循环驱动。
+
+**学生动手**(无 root 实测路径;挂载点符号在场证据一并给出):
+
+```console
+$ /usr/sbin/execsnoop-bpfcc          # 本机非 root 实测输出(摘录;clang warning 行略,exit=1)
+include/linux/fs.h:2434:15: error: static assertion failed due to requirement 'sizeof(struct filename) % 64 == 0': sizeof(struct filename) % 64 == 0
+ 2434 | static_assert(sizeof(struct filename) % 64 == 0);
+      |               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+...
+Exception: Failed to compile BPF module <text>
+$ grep -w __x64_sys_execve /proc/kallsyms    # 本机非 root 实测输出
+0000000000000000 T __x64_sys_execve
+```
+
+归因一句话:错误在环 2 前端编译——本机内核头(7.0.0-44-generic)`fs.h:2434` 的 static_assert 不成立((v6.6.163) 走读树同断言在 `include/linux/fs.h:2488`、措辞不同,§3.2 已对照),编译失败即退出、加载未发生。第二块是挂载点符号在场证据:`:243` 将解析到的 `__x64_sys_execve` 在 /proc/kallsyms 可见(T 符号;非 root 地址置零、符号名在场)。
+
+root 预期路径(`sudo /usr/sbin/execsnoop-bpfcc -x`;**预期输出示例/运行级待验证**,列宽按 `:254` 格式串):
+
+```text
+PCOMM            PID     PPID    RET ARGS
+systemd-notify   31331   1         0 /usr/bin/systemd-notify --ready
+whatever         31340   3202     -2 /tmp/whatever --flag
+```
+
+第二行即 `-x` 的教学价值:命令不存在、exec 返回 -2(ENOENT),这个进程从未真正存在,top/ps 永远看不到它。
+
+**检查点**(自测后看提示):
+
+1. argv 为什么要读两跳(`:136` 与 `:128`)?——提示:argv 是「指向字符串的指针数组」,第一跳读指针值,第二跳按指针读字符串;helper 一次只解一层引用。
+2. `--ebpf` 输出的第 1–13 行是什么?它与 `bpf_text` 字面量的头三行(`:103`–`:105`)是什么关系?——提示:`filter_by_containers` 桩函数在 `:236` 整段前置,include 三行在输出第 14–16 行;两者都是拼装后 C 源的一部分,只是位置不同——把「`--ebpf` 输出的头三行」与「`bpf_text` 字符串的头三行」混为一谈是常见错。
+3. 只看 `:242`–`:245` 与 `:317`/`:320`,execsnoop 覆盖五环里的哪几环?本机非 root 下实际走到哪一环?——提示:`:242` 覆盖环 2+3,`:244`/`:245` 环 4,`:317`/`:320` 环 5;本机在环 2 就死于 fs.h 断言,`unprivileged_bpf_disabled=2` 使环 3 起只能预期档。
+
+### 4.2 opensnoop:跟踪文件打开——六件套唯一的编译通过档
+
+**它解决什么问题。** 「谁打开了这个文件」是性能与安全排查的第一问:配置加载慢常是探测路径太多,盘忙常是有人高频写小文件。opensnoop(`/usr/sbin/opensnoop-bpfcc`,480 行)挂 open/openat/openat2 三路入口加共享返回探针,每笔一行给出 PID/COMM/FD/ERR/PATH。常见误区:两个工具的 `-x` 语义相反——execsnoop 的 `-x` 是**含**失败,opensnoop 的 `-x` 是**仅**失败(§2.4 表两行对照);另外它只报 open 调用本身,「读到了多少内容」是 filetop 类工具的职责。
+
+**C 侧逐段。** 源码分公共块与两套挂载分支。公共块(`opensnoop-bpfcc:114`–`:135`):`struct val_t`(`:114`,id/comm/fname/flags)是入口侧快照,`struct data_t`(`:121`)是返回侧事件,`:135` `BPF_PERF_OUTPUT(events);`。kprobe 分支 `bpf_text_kprobe`(`:138`–`:169`):`:139` `BPF_HASH(infotmp, u64, struct val_t);`——map 选型是哈希表,键取 `bpf_get_current_pid_tgid()` 全 64 位(线程级,避免同进程多线程串档),入口存参数快照、返回侧取表,「入口存、返回取」的教科书形态;`trace_return`(`:141`):`:149` `lookup`、`:150`–`:153` miss 即丢(`// missed entry`)、`:155` `bpf_probe_read_kernel` 读 comm、`:156` `bpf_probe_read_user_str` 读路径字符串(与 4.1 的 `bpf_probe_read_user` 相比 `_str` 变体按 NUL 截断——内核实现 `kernel/trace/bpf_trace.c:218`,BPF_CALL_3,v6.6.163)、`:165` `infotmp.delete` 释放槽位。三路入口(`syscall__trace_entry_open` 头在 `:172` 等)共用这一个 `trace_return`。
+
+**Python 侧逐段。** 拼装比 execsnoop 多一层「符号探测」:`:289` 先 `b = BPF(text='')` 建空对象,只为拿到绑定层方法;`:291`–`:293` 用 `get_syscall_prefix()` 手工拼出 open/openat/openat2 三符号(§3.1 规则三的另一面——前缀不硬编码);`:294`–`:295` `ksymname()` 探测 openat2 在场性、不在场置 None;`:297`–`:298` `-F` 前置 `#define FULLPATH`;`:300`–`:312` kfunc/kprobe 分支(kfunc 路线本机未实测,按方法论级表述);`:314`–`:322` 三入口各配一份 body、共享返回;`:324`–`:345` PID_TID/UID/FLAGS_FILTER 占位符替换;`:347`–`:379` `-F` 把 SUBMIT_DATA 替换为多事件版本(逐级 dentry 上溯拼全路径);`:381`–`:384` `--ebpf`。`:387` `b = BPF(text=bpf_text)` 真正编译;`:388`–`:397` 三路 attach,每路 kprobe+kretprobe 成对、openat2 条件挂。表头格式串在 `:406`。
+
+**学生动手**(无 root 实测路径——四件里唯一走到环 3 的样本):
+
+```console
+$ /usr/sbin/opensnoop-bpfcc          # 本机非 root 实测输出(摘录,exit=1)
+...4 warnings generated.
+could not open bpf map: infotmp, error: Operation not permitted
+Traceback (most recent call last):
+  File "/usr/sbin/opensnoop-bpfcc", line 387, in <module>
+    b = BPF(text=bpf_text)
+Exception: Failed to compile BPF module <text>
+$ grep -wE '__x64_sys_open|__x64_sys_openat2|do_sys_openat2' /proc/kallsyms    # 本机非 root 实测输出
+0000000000000000 T __x64_sys_open
+0000000000000000 T __x64_sys_openat2
+0000000000000000 t do_sys_openat2
+```
+
+归因一句话:全程没有一条 clang `error:` 行——环 2 编译通过(仅 4 条内核头 warning),失败点在 `:387` 的 `BPF(text=)` 内部继续走到的 map 创建:`infotmp`(恰是 `:139` 声明的那张表)创建时 EPERM,即 `kernel.unprivileged_bpf_disabled=2` 下的权限面失败,非编译面。同一行 `:387`,execsnoop 死于编译、opensnoop 死于 map 创建——§1.3 预告的两类缺口至此逐工具落证。第二块是挂载点符号证据:三路入口符号与 openat2 实现核心 `do_sys_openat2` 均在场,`:294` 的探测在 root 下预期全命中。
+
+root 预期路径(`sudo /usr/sbin/opensnoop-bpfcc`;**预期输出示例/运行级待验证**,列宽按 `:406` 格式串):
+
+```text
+PID    COMM               FD ERR PATH
+4231   cat                 3   0 /etc/hosts
+4232   grep               -1  -2 /tmp/does-not-exist
+```
+
+FD 是返回的描述符,ERR 为 0 即成功;`-x` 只显示 ERR<0 的失败行(第二行,ENOENT)。
+
+**检查点**(自测后看提示):
+
+1. execsnoop 与 opensnoop 都死在各自脚本的 `BPF(text=)` 行,如何判别失败在不同环节?——提示:看 stderr 行首——clang `error:` 开头是环 2 编译面;`could not open bpf map: ... Operation not permitted` 是环 3 权限面;opensnoop 输出里没有 `error:` 行、只有 warning。
+2. infotmp 为什么是 `BPF_HASH` 而事件通道是 `BPF_PERF_OUTPUT`?——提示:入口存/返回取要按 pid_tgid 键做点查与删除(`:149`/`:165`);事件上报走 perf buffer(`:135`)——两种通道职责分开。
+
+### 4.3 biolatency:块 IO 延迟直方图——从逐笔到分布
+
+**它解决什么问题。** 延迟问题先看分布再看均值:99 分位与 1 分位差两个数量级时,均值毫无意义。biolatency(`/usr/sbin/biolatency-bpfcc`,413 行)把每笔 IO 的起止时差打进 log2 直方图按间隔输出(间隔统计式,§2.4)。常见误区:默认测的不是「盘内服务时间」——默认从 `blk_mq_start_request`(请求派发给驱动)起算,不含调度器排队;`-Q` 改从 `blk_account_io_start` 起算才把排队段算进去。另一误区:以为直方图是「内核统计接口」,其实 `BPF_HISTOGRAM` 就是张普通 map,桶键是 log2(微秒)。
+
+**C 侧逐段。** `biolatency-bpfcc:108` `BPF_HASH(start, struct start_key);`——键不是 pid 而是 `dev_t dev + sector_t sector` 二元组(`:101`–`:106`:同一请求起止两侧都要查到同一条目,盘+扇区是请求的天然标识),值是时戳;`:109` `STORAGE` 槽位留给 Python 按选项分派填直方图声明。打点与结算两支:入口 `__trace_req_start`(`:116`–`:123`):`:120` `bpf_ktime_get_ns()` 取时戳、`:121` `start.update` 存表;结算 `__trace_req_done`(`:148`–`:166`):`:153` `lookup`、`:154`–`:156` miss 即丢(`// missed issue`)、`:157` `delta = bpf_ktime_get_ns() - *tsp`、`:159` `FACTOR` 占位符(`:192`–`:197` 按 `-m` 选微秒/毫秒)、`:162` `STORE`(直方图 `atomic_increment`)、`:164` `delete`。每个挂点各配 kprobe/tracepoint 双版本:`trace_req_start`(`:125`,参数从 `struct request` 取)与 `trace_req_start_tp`(`:137`,参数从 `tp_args` 取)共用 `__trace_req_start`。
+
+**Python 侧逐段。** 两处拼装比 4.1/4.2 更深:`:199`–`:219` `storage_str` 按 `-D`/`-F` 分派——`-D` 时 `:202` 追加 `BPF_HISTOGRAM(dist, disk_key_t);`(每盘一张直方图),`-F` 时 `:211` 换 `flag_key_t`,默认 `:218` `BPF_HISTOGRAM(dist);`;`:251`–`:252` 整体替换 STORAGE/STORE 占位符。`:253`–`:256` 是运行时编译的招牌一幕:`BPF.kernel_struct_has_field(b'request', b'rq_disk')` 当场问内核 BTF「request 有没有 rq_disk 字段」,有则把 `__RQ_DISK__` 替换成 `rq_disk`、无则换成 `q->disk`——没有 CO-RE 重定位,就用一次 BTF 查询替代(§1.2 差异的活例)。挂载分支(`:270` `b = BPF(text=bpf_text)` 之后)是六件套最长的兼容链:`-Q` 时 `:272` 探 `__blk_account_io_start`、`:274` 退 `blk_account_io_start`、`:282` 都不在场则挂 tracepoint `block:block_io_start`;默认 `:284`–`:286`:`blk_start_request` 在场才挂(老内核)、`blk_mq_start_request` 必挂;done 侧 `:288`–`:296` 同构。输出侧 `:374` `dist = b.get_table("dist")`、`:398` `print_log2_hist` 画分布。
+
+**学生动手**(无 root 实测路径;挂载点符号在场证据——本机 kallsyms 恰构成「分支怎么走」的判据):
+
+```console
+$ /usr/sbin/biolatency-bpfcc          # 本机非 root 实测输出(摘录,exit=1)
+include/linux/fs.h:2434:15: error: static assertion failed due to requirement 'sizeof(struct filename) % 64 == 0': sizeof(struct filename) % 64 == 0
+$ grep -cw blk_account_io_start /proc/kallsyms; grep -cw blk_mq_start_request /proc/kallsyms    # 本机非 root 实测输出
+1
+1
+$ grep -cw blk_start_request /proc/kallsyms; grep -cw blk_account_io_done /proc/kallsyms    # 本机非 root 实测输出
+0
+1
+```
+
+归因一句话:受阻档,环 2 停在 fs.h:2434 断言(与 4.1 同文,本件独立实跑)。符号判据:`blk_account_io_start`(t)与 `blk_mq_start_request`(T)在场,`blk_start_request` 缺席;`blk_account_io_done` 计到 1 命中的是 `blk_account_io_done.part.0`——`get_kprobe_functions` 按 `re.fullmatch` 匹配符号(实现 `/usr/lib/python3/dist-packages/bcc/__init__.py:760`),`.part.0` 不算精确命中。据此 root 实跑的挂载走向为**预期**(运行级待验证):`-Q` 走 `:274`,默认走 `:286`,done 侧落到 `:296` 的 tracepoint 分支;tracepoint 在场证据:`__traceiter_block_io_start`/`__traceiter_block_io_done` 在 kallsyms 可见。
+
+root 预期路径(`sudo /usr/sbin/biolatency-bpfcc 1 5`;**预期输出示例/运行级待验证**,格式按上游 BCC 文档口径,桶自 0 起列满,此处截中段):
+
+```text
+Tracing block device I/O... Hit Ctrl-C to end.
+^C
+     usecs               : count    distribution
+       512 -> 1023       : 43       |*******************************       |
+      1024 -> 2047       : 52       |**************************************|
+      2048 -> 4095       : 47       |**********************************    |
+```
+
+横轴单位默认微秒(`-m` 换毫秒,`:192`–`:197`);`-D` 每盘一张直方图、`-e` 尾部加平均与总笔数(`:240`–`:249` 的 extension 数组)。
+
+**检查点**(自测后看提示):
+
+1. start 表的键为什么是 dev+sector 而不是 pid?——提示:块层完成点的上下文已不是发起进程,盘+扇区(`:101`–`:106`)是同一请求在起止两侧都能重建的标识。
+2. `:154`–`:156` 的 `// missed issue` 丢弃策略丢了什么、为什么不猜?——提示:start 未采到(attach 前、间隙)就没有起点时间,猜会把误差混进直方图——教学工具宁缺毋滥;`-Q` 改挂载分支(`:271`–`:282` 对 `:284`–`:286`)而 `-D`/`-F` 改 STORAGE 声明(`:201`–`:219`),选项进 C 的两条不同路径。
+
+### 4.4 biosnoop:块 IO 逐笔延迟——分布之后看个体
+
+**它解决什么问题。** 直方图说「有一撮 IO 很慢」,排查要回答「哪一笔、谁发的、哪个盘、哪个扇区」。biosnoop(`/usr/sbin/biosnoop-bpfcc`,429 行)每笔一行:TIME(s)/COMM/PID/DISK/T/SECTOR/BYTES/LAT(ms)(`:353`–`:359` 表头),`-Q` 加 QUE(ms) 列拆排队段与服务段(语义同 4.3)。两个细节:DISK 列不是 BPF 直接给的盘名——BPF 上报 major:minor,Python 侧读 `/proc/diskstats`(`:363`–`:368`)翻译;逐笔输出量级随负载线性增长,长跑观察分布仍应回 4.3。
+
+**C 侧逐段。** 三张表一个都不能省——`biosnoop-bpfcc:118` `BPF_HASH(start, struct hash_key, struct start_req_t);`(入队打点)、`:119` `BPF_HASH(infobyreq, struct hash_key, struct val_t);`(发起者缓存:完成侧拿不到进程名,必须入口存)、`:120` `BPF_PERF_OUTPUT(events);`;键 `struct hash_key` 为 dev+rwflag+sector(定义在 `:79`–`:83`)。三段逻辑:缓存发起者 `__trace_pid_start`(`:156`–`:171`):`:163` `bpf_get_current_comm` 存进程名(内核实现 4.1 已落锚 `kernel/bpf/helpers.c:253`)、`:165` `##QUEUE##` 占位符(`-Q` 才打发起时戳)、`:168` `infobyreq.update`;入队打点 `trace_req_start`(`:197`–`:213`):`:211` `start.update` 存入队时戳与长度;完成结算 `__trace_req_completion`(`:216` 起):`:225` `start.lookup`、`:226`–`:228` miss 即丢、`:232` `data.delta = ts - startp->ts`(服务段)、`:237` `infobyreq.lookup` 找发起者、`:243` `data.qdelta = startp->ts - valp->ts`(排队段,`-Q`)。kprobe/tracepoint 双版本配对(`:174`/`:185`、`:279`/`:290`)与 4.3 同构。
+
+**Python 侧逐段。** `:335` `b = BPF(text=bpf_text)`;start 侧三分支 `:336`–`:341`(`__blk_account_io_start`→`blk_account_io_start`→tracepoint `block:block_io_start`),结构同 4.3;`:342`–`:344` `blk_start_request` 在场才挂+`blk_mq_start_request` 必挂(入队侧);done 侧 `:345`–`:350`;表头 `:353`–`:359`;`##QUEUE##` 替换在 `:301`–`:304`(关闭时替换成 0,qdelta 恒 0);`:392`–`:421` `print_event` 组装一行;`:424` `open_perf_buffer(print_event, page_cnt=64)`——逐笔高频工具把 perf buffer 页数调大(execsnoop `:317` 用默认),环形缓冲页数不足会丢事件。
+
+**学生动手**(无 root 实测路径;受阻档证据与 4.3 同文):
+
+```console
+$ /usr/sbin/biosnoop-bpfcc            # 本机非 root 实测输出(摘录,exit=1)
+include/linux/fs.h:2434:15: error: static assertion failed due to requirement 'sizeof(struct filename) % 64 == 0': sizeof(struct filename) % 64 == 0
+$ grep -cw blk_account_io_start /proc/kallsyms; grep -cw blk_mq_start_request /proc/kallsyms    # 本机非 root 实测输出
+1
+1
+```
+
+归因一句话:受阻档同 4.3(fs.h:2434 断言,本件独立实跑);挂载点符号证据同 4.3——root 实跑时 start 侧 `:336`–`:341` 预期走 `:338`(`blk_account_io_start` 在场),done 侧预期走 `:350` 的 tracepoint 分支(运行级待验证)。
+
+root 预期路径(`sudo /usr/sbin/biosnoop-bpfcc`;**预期输出示例/运行级待验证**,列宽按 `:353` 格式串):
+
+```text
+TIME(s)     COMM           PID    DISK    T  SECTOR     BYTES   LAT(ms)
+0.000004    supervisor     1950   xvda1   W 13092560   4096       0.74
+0.000178    supervisor     1950   xvda1   W 13092432   4096       0.61
+```
+
+`LAT(ms)` 即 `delta/1000000`(`:421`),`-Q` 时行中多一列 QUE(ms)(`:419`–`:420`)。
+
+**检查点**(自测后看提示):
+
+1. QUE(ms) 与 LAT(ms) 各由哪两次打点相减?——提示:发起侧 `:165`(`-Q` 时打 val.ts)到入队 `:211` 相减得 qdelta(`:243`);入队到完成 `:232` 得 delta;`-Q` 关闭时 `##QUEUE##` 替换为 0(`:301`–`:304`)。
+2. 完成侧为什么还要查 infobyreq?——提示:完成点在块层回调上下文,`bpf_get_current_comm` 取到的是别的进程;发起者身份必须在入口 `:163`/`:168` 存下。
