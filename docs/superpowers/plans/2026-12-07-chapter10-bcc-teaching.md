@@ -61,9 +61,9 @@ base-ref: 755b55220f9cc196dc09e24ff67ef2ac85b55566
 - Consumes: Task 1 的 check-env.sh 三档结论与探针输出(正文引用真实输出摘录)。
 - Produces: 章节文件与节序骨架(学习目标/本章导读/§1 BCC 架构与运行时编译/§2 安装与内核头(五层)/§3 内嵌 C 与绑定)——Task 3/4 工具走读、Task 6 定位专节在此文件续写;节内「检查点」格式同 ch08 :671 先例(自测后看提示)。
 
-- [ ] **Step 1(实施):** 写学习目标、本章导读、§1–§3。§1 BCC 架构与运行时编译:BCC 全链(内嵌 C 字符串→前端 clang 编译→bpf() 加载→kprobe/tracepoint 挂载→map/perf buffer 输出),重点讲「运行时编译」与 ch08 CO-RE 预编译、ch09 §3 层② 三步构建链的本质差异(交叉引用,不重复机制细节);本机两类编译缺口作为运行时编译依赖内核头的实证先行预告(详证在 §3 与 Task 6 排错)。§2 安装与内核头要求(五层环境阐述按 BCC 模型适配,逐层落到命令/表/脚本):层①依赖(bpfcc 三包、内核头、权限矩阵——引用 check-env.sh ①④段实测输出)层②编译(BCC 无显式编译步骤→运行时编译即编译层:clang 前端+内核头前提,引用 check-env.sh ③段)层③部署(/usr/sbin 安装位与 `-bpfcc` 后缀约定、PATH 差异)层④运行(命令全路径+常用选项总览表、权限档声明)层⑤效果(预期输出示例与三档标注约定)。跨发行版安装表:Ubuntu 行=本机 dpkg 实测;Debian/Fedora/RHEL/Arch 行=方法论级(标注「按各发行版官方文档口径,本机仅 Ubuntu 可证」)。
-- [ ] **Step 2(验证):** §3 内嵌 C 与绑定:内嵌 C 写法规则(字符串拼接、BPF_* 宏、`syscall__` 前缀约定——引 execsnoop `--ebpf` 实测输出为证);Python 绑定核心 API 逐个落到六件套真实用法预告(BPF()/attach_kprobe/get_syscall_fnname/get_table);Lua 绑定方法论级(未装,标注);每节末「动手实践清单+检查点」(格式同 ch09 :94);grep 本章零「计划/待补」;wc -m 留痕。
-- [ ] **Step 3(提交):** `git commit -m "docs(ch10): 架构绑定与安装内核头章节(五层环境落地)"`
+- [x] **Step 1(实施):** 写学习目标、本章导读、§1–§3。§1 BCC 架构与运行时编译:BCC 全链(内嵌 C 字符串→前端 clang 编译→bpf() 加载→kprobe/tracepoint 挂载→map/perf buffer 输出),重点讲「运行时编译」与 ch08 CO-RE 预编译、ch09 §3 层② 三步构建链的本质差异(交叉引用,不重复机制细节);本机两类编译缺口作为运行时编译依赖内核头的实证先行预告(详证在 §3 与 Task 6 排错)。§2 安装与内核头要求(五层环境阐述按 BCC 模型适配,逐层落到命令/表/脚本):层①依赖(bpfcc 三包、内核头、权限矩阵——引用 check-env.sh ①④段实测输出)层②编译(BCC 无显式编译步骤→运行时编译即编译层:clang 前端+内核头前提,引用 check-env.sh ③段)层③部署(/usr/sbin 安装位与 `-bpfcc` 后缀约定、PATH 差异)层④运行(命令全路径+常用选项总览表、权限档声明)层⑤效果(预期输出示例与三档标注约定)。跨发行版安装表:Ubuntu 行=本机 dpkg 实测;Debian/Fedora/RHEL/Arch 行=方法论级(标注「按各发行版官方文档口径,本机仅 Ubuntu 可证」)。
+- [x] **Step 2(验证):** §3 内嵌 C 与绑定:内嵌 C 写法规则(字符串拼接、BPF_* 宏、`syscall__` 前缀约定——引 execsnoop `--ebpf` 实测输出为证);Python 绑定核心 API 逐个落到六件套真实用法预告(BPF()/attach_kprobe/get_syscall_fnname/get_table);Lua 绑定方法论级(未装,标注);每节末「动手实践清单+检查点」(格式同 ch09 :94);grep 本章零「计划/待补」;wc -m 留痕。
+- [x] **Step 3(提交):** `git commit -m "docs(ch10): 架构绑定与安装内核头章节(五层环境落地)"`
 
 ### Task 3: 工具走读 上——execsnoop/opensnoop/biolatency/biosnoop(矩阵 263 前四件)
 
