@@ -483,3 +483,125 @@ TIME(s)     COMM           PID    DISK    T  SECTOR     BYTES   LAT(ms)
 
 1. QUE(ms) 与 LAT(ms) 各由哪两次打点相减?——提示:发起侧 `:165`(`-Q` 时打 val.ts)到入队 `:211` 相减得 qdelta(`:243`);入队到完成 `:232` 得 delta;`-Q` 关闭时 `##QUEUE##` 替换为 0(`:301`–`:304`)。
 2. 完成侧为什么还要查 infobyreq?——提示:完成点在块层回调上下文,`bpf_get_current_comm` 取到的是别的进程;发起者身份必须在入口 `:163`/`:168` 存下。
+
+## 5. 工具走读(二):TCP 连接追踪
+
+四段式续用 §4 口径,对象换成 TCP 两件:tcpconnect(`/usr/sbin/tcpconnect-bpfcc`,582 行)与 tcptracer(`/usr/sbin/tcptracer-bpfcc`,679 行,六件套之最)。两件都挂 connect 的内核函数:前者每笔一行(或 `-c` 聚合),后者串成 connect/accept/close 生命周期。编译级证据标签先立此存照(方法同 §3.2):
+
+- **tcpconnect=受阻档、tcptracer=受阻档**:环 2 停在本机内核头 `include/linux/ns_common.h:25`(`no member named 'ns_id'`;原文见 5.1,5.2 同文不重贴)——与 §3.2 探针同文;缺口经 `net/sock.h` include 链拉入(5.1 `:88`/5.2 `:52`)。
+
+坐标约定同 §4,内核侧锚点钉 (v6.6.163)。
+
+### 5.1 tcpconnect:跟踪主动 TCP 连接——entry/exit 关联与 -P/-p 拼装
+
+**它解决什么问题。** 「谁在往外发起连接、连到哪里」是出站审计第一问:挂 `tcp_v4_connect`/`tcp_v6_connect` 入口与返回,`-c` 换成聚合计数。常见误区有三:被动连接(accept)不在视野(5.2 补);计入的是返回 0 的**尝试**——SYN 已发出但握手未必完成,上游文档明说追踪的是「尝试」、可能失败,返回非 0(SYN 没发出去)的在 `:168`–`:173` 直接丢弃,「失败的连接」要按失败时机分两种;`-P`/`-p` 不是运行期判断而是环 1 的占位符替换(见 Python 侧)。
+
+**C 侧逐段。** 内嵌 C 从 `tcpconnect-bpfcc:86` 起,include 三行 `:87`–`:89`;`:91` `BPF_HASH(currsock, u32, struct sock *);` 键取 tid(「入口存、返回取」,同 4.2)。v4/v6 双栈各一套 `:94`–`:118`(ipv6 地址换 `unsigned __int128`),计数另两张表 `:121`–`:133`。入口 `:135` `trace_connect_entry` 把 sock 指针按 tid 存表(`:150`);返回侧一个函数吃两族:`:155` `static int trace_connect_return(struct pt_regs *ctx, short ipver)`——`:163` miss 即丢、`:168`–`:173` `ret != 0` 丢弃(注释:`failed to send SYNC packet`,SYN 未发出、`skc_rcv_saddr` 未填)、`:177`–`:178` 取端口、`:185`/`:187` `IPV4_CODE`/`IPV6_CODE` 二选一、`:190` delete。四版 body 在 Python 字典 `struct_init`(`:206`–`:252`)里等替换。
+
+**Python 侧逐段。** `:357`–`:364` count/trace 分派替换;`:365`–`:368` `-p`→FILTER_PID、`:368`–`:371` `-P`→FILTER_PORT(逗号分隔逐个 `ntohs` 后串成 `&&` 链插入)——占位符在 C 里位于 `:180`(返回侧取到 dport 之后);`:372`–`:386` 其余占位符同构替换或清空;`:395`–`:398` `--ebpf`(§3)。`:530` `b = BPF(text=bpf_text)`;`:531`–`:534` 四行 attach——kprobe 两族共用入口 `trace_connect_entry`,kretprobe 各指 `:195`/`:200` 包装。输出侧:`-c` 聚合路径 `:541`–`:552`(表头/`depict_cnt` `:549`–`:552`),事件路径 `:574`–`:580` 双 perf buffer+poll。
+
+**学生动手**(无 root 实测路径;挂载点符号在场证据一并给出):
+
+```console
+$ /usr/sbin/tcpconnect-bpfcc          # 本机非 root 实测输出(摘录,exit=1)
+In file included from /virtual/main.c:15:
+...
+include/linux/ns_common.h:25:23: error: no member named 'ns_id' in 'struct ns_common'
+Exception: Failed to compile BPF module <text>
+$ grep -wE 'tcp_v4_connect|tcp_v6_connect' /proc/kallsyms    # 本机非 root 实测输出
+0000000000000000 t tcp_v6_connect.cold
+0000000000000000 T tcp_v4_connect
+0000000000000000 t tcp_v6_connect
+```
+
+归因一句话:受阻档,环 2 编译——首条 error 与 §3.2 探针同文;链头 `/virtual/main.c:15` 即拼装后源里 `#include <net/sock.h>` 行。符号判据:`tcp_v4_connect`(T)、`tcp_v6_connect`(t,`.cold` 变体使 `grep -cw` 计 2)在场;口径同 §4。
+
+root 预期路径(`sudo /usr/sbin/tcpconnect-bpfcc`;**预期输出示例/运行级待验证**,按上游 BCC 文档示例逐字节照抄,IP 列的 4/6 即 `.ip = ipver`(`:216`)的值):
+
+```text
+PID    COMM         IP SADDR            DADDR            DPORT
+1479   telnet       4  127.0.0.1        127.0.0.1        23
+1469   curl         4  10.201.219.236   54.245.105.25    80
+1469   curl         4  10.201.219.236   54.67.101.145    80
+```
+
+**检查点**(自测后看提示):
+
+1. connect「发起即失败」与「握手后失败」哪类计入?`:168`–`:173` 为什么 delete 后直接 return?——提示:ret!=0 即 SYN 未发出、socket 字段未填充;SYN 已发出、对端无响应仍属「尝试」,计入。
+2. `-P 80,81` 最终变成哪段 C、在哪个函数里生效?——提示:环 1 拼装(`:368`–`:371`)落在返回侧 FILTER_PORT(`:180`);入口侧没有 dport 可比。
+
+### 5.2 tcptracer:跟踪 TCP 连接生命周期——tcp_set_state 状态机与连接表
+
+**它解决什么问题。** tcpconnect 只看见「发起」:对端 accept 的被动连接、连接关闭都在它的探针之外。tcptracer 补齐整条生命周期,事件流三个字母:C/A/X(connect/accept/close)。为什么 679 行——**事件流里养了一张连接表**:上游注释(`:90`–`:92`)明说 `tcp_set_state` 不在发起进程上下文运行、拿不到发起者 PID,要存一张 TUPLE→PID/COMM 的 hash。读法——**先事件后状态**:先按 `:637`–`:651` 挂载点把文件切成五段探针,再看各段对两张表的读写,最后看 Python 渲染。
+
+**C 侧逐段。** `tcptracer-bpfcc:48` `bpf_text = """`,include 五行、pragma 三行(`:50`–`:53`),区间 `:49`–`:56`(`net/sock.h` `:52` 缺口链;`net/net_namespace.h` `:55` 为 netns);`:58`–`:60` 事件类型宏;`:62`–`:117` 两族事件结构+perf 通道(多 `type`/`netns`)与三张 hash(`tuplepid_ipv4`/`ipv6` `:114`/`:115`、`connectsock` `:117`)。五段探针:**connect 段** `:184`/`:204`(v4)、`:239`/`:256`(v6)——形态同 5.1,但 `ret == 0` 后**不提交事件**:`tuplepid_ipv4.update(&t, &p)`(`:234`,v6 `:286`)即收工;**set_state 段** `:291` `trace_tcp_set_state_entry(ctx, skp, state)`——`:293` 只关心 `TCP_ESTABLISHED`/`TCP_CLOSE` 两态(1 与 7,(v6.6.163) `include/net/tcp_states.h:13`/`:19`);v4 分支 `:301`–`:336`:TCP_CLOSE 时 `tuplepid_ipv4.delete(&t)`(`:308`–`:310`,清表、不发事件),ESTABLISHED 时 `:313`–`:314` lookup 取回发起者、`:319`–`:335` 填 CONNECT 事件并 submit、`:336` delete;**close 段** `:379` `trace_close_entry`——`:395`–`:397` 老状态为 SYN_SENT/SYN_RECV/NEW_SYN_RECV 直接 return(从未建立的连接不发 close),`:408`–`:420` 填 TCP_EVENT_TYPE_CLOSE 并 submit;**accept 段** `:447` `trace_accept_return`——kretprobe 于 `inet_csk_accept`,`:453` `PT_REGS_RC` 取 newsk 填 ACCEPT 事件。五个事件源符号的 (v6.6.163) 落锚见 §6 总表事件源列。
+
+**Python 侧逐段。** `:617`–`:627` `-p`/`-N`/`-4`/`-6` 过滤字符串落位;`:637` `b = BPF(text=bpf_text)`;`:638`–`:648` connect 挂载按 `-4`/`-6` 分派,`:649`–`:651` set_state/close/accept 三挂——connect×2+set_state+close 加 accept 返回探针;`:656`–`:669` 两种表头;`:535` `verbose_types` 字典,`:539`/`:577` 两个 print 函数把 `event.type` 1/2/3 映射成 C/A/X;`:674`–`:679` 双 perf buffer+poll。**连接表维护的归属要说死**:两张 tuplepid 表住在内核,由 C 侧挂载点读写;Python 侧没有任何连接状态——`print_ipv4_event` 只做事件→行渲染,正是「先事件后状态」的验证。
+
+**学生动手**(无 root 实测路径;受阻档证据与 5.1 同文、本件独立实跑):
+
+```console
+$ /usr/sbin/tcptracer-bpfcc           # 本机非 root 实测输出(摘录,exit=1)
+In file included from /virtual/main.c:17:
+...
+include/linux/ns_common.h:25:23: error: no member named 'ns_id' in 'struct ns_common'
+Exception: Failed to compile BPF module <text>
+$ grep -wE 'tcp_set_state|tcp_close|inet_csk_accept' /proc/kallsyms    # 本机非 root 实测输出
+0000000000000000 t inet_csk_accept.cold
+0000000000000000 T inet_csk_accept
+0000000000000000 T tcp_set_state
+0000000000000000 T tcp_close
+```
+
+归因一句话:受阻档同 5.1(本件独立实跑);链头 `/virtual/main.c:17` 而非 5.1 的 `:15`,差的两行正是 pragma 对(`:50`–`:53`)。符号判据:`tcp_set_state`/`tcp_close`/`inet_csk_accept` 均 T 在场(`.cold` 变体);root 实跑五个 attach 目标预期全命中(运行级待验证)。
+
+root 预期路径(`sudo /usr/sbin/tcptracer-bpfcc`;**预期输出示例/运行级待验证**,按上游 BCC 文档示例逐字节照抄):
+
+```text
+Tracing TCP established connections. Ctrl-C to end.
+T  PID    COMM             IP SADDR            DADDR            SPORT  DPORT
+C  28943  telnet           4  192.168.1.2      192.168.1.1      59306  23
+C  28818  curl             6  [::1]            [::1]            55758  80
+X  28943  telnet           4  192.168.1.2      192.168.1.1      59306  23
+A  28817  nc               6  [::1]            [::1]            80     55758
+```
+
+四行连读:telnet 主动连(C)、curl 连本地 nc(C)、telnet 挂断(X)、nc 接到 curl(A——被动侧)。C 行 PID/COMM 来自连接表(tuplepid),X 行取自 close 现场(`:418`)——同一连接两行进程身份可以不同。
+
+**检查点**(自测后看提示):
+
+1. connect 返回侧为什么不直接提交 CONNECT 事件、要绕一张 tuplepid 表?——提示:`:90`–`:92`;ESTABLISHED 切态在别的上下文,`p->pid` 只能按五元组从表取(`:313`–`:314`);`:234` 存、`:336` 删。
+2. set_state 到 TCP_CLOSE 时 `:308`–`:310` 清表却不发事件,close 事件由谁提交?——提示:`:379` 挂 `tcp_close`、负责「曾经建立的连接」(`:395`–`:397`);`tcp_set_state` 只清表。
+
+## 6. 可视化:一条 BCC 工具的生命周期
+
+§1.1 的五环图是**静态结构**(每一环是什么、住在哪一行);本节串成**时间线**:从敲下命令到 Ctrl-C 依次发生什么、失败从哪条岔路退出。两图互补不重复:
+
+```text
+t0  敲下 /usr/sbin/xxx-bpfcc(§2.3)
+t1  环1 拼装:选项改写字符串(§1.1;4.1 :222/5.1 :357)
+      |  --ebpf? ──► 打印拼装结果即退(§3;5.1 :395-398)[不加载]
+t2  环2 编译:BPF(text=) → libbpfcc 内嵌 clang(§1.1)
+      |  失败:内核头缺口 ──► clang error: 行,exit=1(§3.2;4.1/5.1)
+t3  环3 加载:bpf() → verifier → map 创建(§1.1)
+      |  失败:EPERM(unprivileged_bpf_disabled=2,4.2)[编译已过,权限面]
+t4  环4 挂载:attach_kprobe/kretprobe/tracepoint(§1.1;总表挂载点列)
+t5  环5 输出:open_perf_buffer / print_log2_hist(§1.1)
+      |  事件流逐行(4.1/4.2/4.4/5.1/5.2)或间隔直方图(4.3)(§2.4)
+t6  Ctrl-C:退出即卸载(§2.4);连接表随 map 释放(§5.2)
+```
+
+六件套「挂载点-事件源-输出机制-本机编译级证据」四列映射总表(挂载点钉 /usr/sbin 行号、事件源钉 (v6.6.163),每格与正文同坐标):
+
+| 工具 | 挂载点(脚本行号) | 事件源(v6.6.163) | 输出机制 | 本机编译级证据 |
+|---|---|---|---|---|
+| execsnoop | kprobe+kretprobe execve(`:244`–`:245`) | `SYSCALL_DEFINE3(execve)` fs/exec.c:2165 | perf buffer→逐行(`:317`/`:320`) | 受阻档 fs.h:2434(§4.1) |
+| opensnoop | kprobe+kretprobe ×3 条件挂(`:388`–`:397`) | `SYSCALL_DEFINE4(openat)` fs/open.c:1448(openat2 核心 do_sys_openat2 :1406) | perf buffer→逐行(`:406`) | 通过档→map 创建 EPERM(§4.2) |
+| biolatency | 符号在场性二选一+tracepoint(`:271`–`:296`) | blk_mq_start_request blk-mq.c:1259(`-Q` blk_account_io_start :1013) | BPF_HISTOGRAM→print_log2_hist(`:374`/`:398`) | 受阻档 fs.h:2434(§4.3) |
+| biosnoop | 同 4.3 双轨三分支(`:336`–`:350`) | 上行两符号+blk_account_io_done blk-mq.c:990 | perf buffer→逐行(`:353`/`:424`) | 受阻档 fs.h:2434(§4.4) |
+| tcpconnect | kprobe×2+kretprobe×2(`:531`–`:534`) | tcp_v4_connect net/ipv4/tcp_ipv4.c:211、tcp_v6_connect net/ipv6/tcp_ipv6.c:136 | perf buffer 或计数 map(`:551`/`:574`) | 受阻档 ns_common.h:25(§5.1) |
+| tcptracer | kprobe×4+kretprobe×3(`:639`–`:651`) | 上行两函数+tcp_set_state、tcp_close(net/ipv4/tcp.c:2625/:2963)、inet_csk_accept(net/ipv4/inet_connection_sock.c:653) | perf buffer→逐行(`:674`–`:675`) | 受阻档 ns_common.h:25(§5.2) |
+
+总表的读法:挂载点列 `sed -n` 看脚本怎么挂,事件源列在 (v6.6.163) 树看内核在哪响应;输出机制列定事件流/分布,证据列定本机预期——六件套在本机停在 t2(受阻)或 t3(EPERM),满足层①–③才走完 t4–t6。
+
+端到端示例(execsnoop,逐环节对应前文小节):特权机上 `sudo /usr/sbin/execsnoop-bpfcc -x`——t0 全路径调用(§2.3);t1 环 1 改写 `bpf_text`(`:222`/`:225`/`:231`);t2 环 2 编译(`BPF(text=)`,`:242`),本机到此为止(fs.h:2434,§4.1);头文件自洽的机器继续——t3 `bpf()` 加载与 map 创建;t4 `get_syscall_fnname("execve")`(`:243`)+attach(`:244`/`:245`,§3.1 规则三);t5 `open_perf_buffer`(`:317`)+poll(`:320`),每次 execve 触发 `:143` 探针(`:129` 上报,§4.1);t6 Ctrl-C 卸载——§1→§5 串成一次生命周期。
