@@ -1,6 +1,6 @@
 # 01-exec-count:按进程名统计 execve 次数(自定义 BCC 程序)
 
-第 10 章 §7 的「正文与实物同一坐标」示例:约 80 行 Python 脚本,内核态以进程名(comm)为 key 在哈希表里累计 execve 次数,用户态 Ctrl-C 后按次数降序打印。它是六件套「拼装好的 `bpf_text` + Python 绑定」结构的最小自写版本,正文 §7 逐段走读本目录 `exec_count.py`(引用行号与文件一致,`sed -n` 可复核)。
+第 10 章 §7 的「正文与实物同一坐标」示例:约 70 行 Python 脚本,内核态以进程名(comm)为 key 在哈希表里累计 execve 次数,用户态 Ctrl-C 后按次数降序打印。它是六件套「拼装好的 `bpf_text` + Python 绑定」结构的最小自写版本,正文 §7 逐段走读本目录 `exec_count.py`(引用行号与文件一致,`sed -n` 可复核)。
 
 ## 文件
 

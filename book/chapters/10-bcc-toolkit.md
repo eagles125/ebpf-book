@@ -32,6 +32,7 @@ book/examples/chapter-10/
   01-exec-count/                 自定义程序 exec_count(§7 逐段走读)
   exercises/                     三项练习(uid 维度/perf 流式/mini-exec-snoop)参考实现
   scripts/verify-build.sh        章级编译级机检(断言①–⑨,FAIL≠0 时 exit 1)
+  README.md                      章级资产总览与验证状态入口
 ```
 
 均无 root 可复现:`check-env.sh` 只探测、只编译探针、不加载任何 BPF 程序;`verify-build.sh` 在其上做九条断言并给汇总退出码。本机 2026-12-09 复跑:`check-env.sh` exit 0(摘录见 §2/§3),`verify-build.sh` PASS=9 FAIL=0。
