@@ -48,9 +48,9 @@ base-ref: 755b55220f9cc196dc09e24ff67ef2ac85b55566
 - Consumes: 现状基线全部实测值(探针预期结果以此为准)。
 - Produces: `check-env.sh` 末段「三档结论」输出格式([1] 编译级/[2] 加载级/[3] 走读级,行首 `== 结论` 标记)——Task 2 正文 §安装五层、Task 6 排错节逐档引用;`verify-build.sh` 断言骨架(PASS/FAIL 汇总、FAIL≠0 exit 1)——Task 5 扩展覆盖示例与练习。
 
-- [ ] **Step 1(实施):** `check-env.sh` 五段结构(输出 OK/FAIL 行,同 ch08/ch09 形态):①BCC 包与绑定(dpkg -l 三包版本 + `python3 -c "import bcc"` 版本输出)②六件套在场探测(/usr/sbin/*-bpfcc 路径与 `--ebpf` 旗标可用性,execsnoop 抽查即可)③工具链与内核头(clang 版本、`/usr/src/linux-headers-$(uname -r)`、`/lib/modules/$(uname -r)/build` 链接)④权限档(id -u、unprivileged_bpf_disabled、`/sys/kernel/tracing` 权限位)⑤编译级探针三支:基线探针(`int t(void *ctx){return 0;}` 预期 COMPILE OK)、fs.h 缺口探针(预期 FAIL,记录首条 error 行)、ns_common 缺口探针(预期 FAIL);末段 `== 结论` 三档:[1] 编译级——前端 clang 可用(基线探针 OK)+opensnoop 编译通过而五个工具被内核头缺口挡住(逐工具判别级证据在 Task 3/4 正文引用)[2] 加载级——unprivileged_bpf_disabled=2 全部预期档 [3] 走读级——六件套脚本与 v6.6.163 树在场。
-- [ ] **Step 2(验证):** 无 root 实跑 `bash book/examples/chapter-10/00-env/check-env.sh`,输出全文留痕于任务登记;负路径验证:将 PATH 探测段临时指向不存在目录复跑(或以不存在文件探测分支)确认 FAIL 判定生效;`verify-build.sh` 骨架实跑:断言 ①check-env.sh exit 0 且 `== 结论` 在场 ②六件套路径存在 ③基线探针 PASS ④fs.h 探针必 FAIL(负路径内建,断言其失败)、⑤不存在目录探测 exit 1——输出 `PASS=n FAIL=0` 退出码 0 留痕。
-- [ ] **Step 3(提交):** `git add book/examples/chapter-10/ && git commit -m "feat(ch10): 00-env 自检探针与 verify-build 机检脚本"`
+- [x] **Step 1(实施):** `check-env.sh` 五段结构(输出 OK/FAIL 行,同 ch08/ch09 形态):①BCC 包与绑定(dpkg -l 三包版本 + `python3 -c "import bcc"` 版本输出)②六件套在场探测(/usr/sbin/*-bpfcc 路径与 `--ebpf` 旗标可用性,execsnoop 抽查即可)③工具链与内核头(clang 版本、`/usr/src/linux-headers-$(uname -r)`、`/lib/modules/$(uname -r)/build` 链接)④权限档(id -u、unprivileged_bpf_disabled、`/sys/kernel/tracing` 权限位)⑤编译级探针三支:基线探针(`int t(void *ctx){return 0;}` 预期 COMPILE OK)、fs.h 缺口探针(预期 FAIL,记录首条 error 行)、ns_common 缺口探针(预期 FAIL);末段 `== 结论` 三档:[1] 编译级——前端 clang 可用(基线探针 OK)+opensnoop 编译通过而五个工具被内核头缺口挡住(逐工具判别级证据在 Task 3/4 正文引用)[2] 加载级——unprivileged_bpf_disabled=2 全部预期档 [3] 走读级——六件套脚本与 v6.6.163 树在场。
+- [x] **Step 2(验证):** 无 root 实跑 `bash book/examples/chapter-10/00-env/check-env.sh`,输出全文留痕于任务登记;负路径验证:将 PATH 探测段临时指向不存在目录复跑(或以不存在文件探测分支)确认 FAIL 判定生效;`verify-build.sh` 骨架实跑:断言 ①check-env.sh exit 0 且 `== 结论` 在场 ②六件套路径存在 ③基线探针 PASS ④fs.h 探针必 FAIL(负路径内建,断言其失败)、⑤不存在目录探测 exit 1——输出 `PASS=n FAIL=0` 退出码 0 留痕。
+- [x] **Step 3(提交):** `git add book/examples/chapter-10/ && git commit -m "feat(ch10): 00-env 自检探针与 verify-build 机检脚本"`
 
 ### Task 2: 正文地基——架构/绑定/内嵌 C/运行时编译 + 安装与内核头(矩阵 261+262)
 
