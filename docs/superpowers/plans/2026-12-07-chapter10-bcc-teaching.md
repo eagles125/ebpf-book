@@ -87,9 +87,9 @@ base-ref: 755b55220f9cc196dc09e24ff67ef2ac85b55566
 - Consumes: `/usr/sbin/{tcpconnect,tcptracer}-bpfcc` 真实源码(582/679 行);Task 3 的四段式模板与编译级证据标签体例。
 - Produces: §5「工具走读(二):TCP 连接追踪」两小节(同四段式;编译级证据标签:**tcpconnect/tcptracer=受阻档(ns_common.h:25/26 原文)**;tcptracer 状态机走读:connect×2+set_state+close 四挂载点(:637-650)与 Python 侧连接表维护);§6「可视化:一条 BCC 工具的生命周期」——脚本→内嵌 C→前端 clang 编译→bpf() 加载→内核事件(kprobe/tracepoint)→map/perf buffer→格式化输出 全链文本图+六件套「挂载点-事件源-输出机制-本机编译级证据」四列映射总表(表列「挂载点」钉 /usr/sbin 脚本行号、「事件源」钉 v6.6.163)。
 
-- [ ] **Step 1(实施):** §5 两件按四段式走读(tcpconnect 侧重 connect entry/exit 关联与 -P/-p 选项;tcptracer 侧重 tcp_set_state 状态机与 Python 侧连接表、679 行最复杂工具的读法:先事件后状态);§6 可视化:全链文本图(STYLE.md 可视化规范,text 块)+ 映射总表 + 一条端到端走读示例(以 execsnoop 为例逐环节对应到前文小节号)。
-- [ ] **Step 2(验证):** 行号抽验 ≥6 处;六件套映射总表逐格核对(挂载点行号/事件源/输出机制/证据标签与 Task 3/4 正文一致,无自相矛盾);可视化图与 §1 架构图不重复(§1 讲静态结构、§6 讲生命周期时序);三标注/禁语/wc -m 留痕(预计 §5 7–8k、§6 2.5k)。
-- [ ] **Step 3(提交):** `git commit -m "docs(ch10): 工具走读下——tcpconnect/tcptracer 与全链可视化"`
+- [x] **Step 1(实施):** §5 两件按四段式走读(tcpconnect 侧重 connect entry/exit 关联与 -P/-p 选项;tcptracer 侧重 tcp_set_state 状态机与 Python 侧连接表、679 行最复杂工具的读法:先事件后状态);§6 可视化:全链文本图(STYLE.md 可视化规范,text 块)+ 映射总表 + 一条端到端走读示例(以 execsnoop 为例逐环节对应到前文小节号)。
+- [x] **Step 2(验证):** 行号抽验 ≥6 处;六件套映射总表逐格核对(挂载点行号/事件源/输出机制/证据标签与 Task 3/4 正文一致,无自相矛盾);可视化图与 §1 架构图不重复(§1 讲静态结构、§6 讲生命周期时序);三标注/禁语/wc -m 留痕(预计 §5 7–8k、§6 2.5k)。
+- [x] **Step 3(提交):** `git commit -m "docs(ch10): 工具走读下——tcpconnect/tcptracer 与全链可视化"`
 
 ### Task 5: 自定义 BCC Python 程序 + 示例资产 + exercises(矩阵 264+265+STYLE 标配)
 
