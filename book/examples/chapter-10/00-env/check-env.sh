@@ -236,7 +236,7 @@ else
 fi
 
 if [ "$base_ok" -eq 1 ] && [ "$fsh_state" = expected ] && [ "$nsc_state" = expected ]; then
-    echo '[1] 编译级  PASS  前端 clang 可用(基线探针 OK)+ 两支缺口探针按基线预期失败——与基线一致:opensnoop 编译通过(失败点 map 创建 EPERM)而五个工具被内核头缺口挡住(逐工具判别级证据在 Task 3/4 正文引用)'
+    echo '[1] 编译级  PASS  前端 clang 可用(基线探针 OK)+ 两支缺口探针按基线预期失败——与基线一致:opensnoop 编译通过(失败点 map 创建 EPERM)而五个工具被内核头缺口挡住(逐工具判别级证据在 §4/§5 正文引用)'
 else
     echo '[1] 编译级  FAIL  编译级三支探针未全部符合基线预期(见⑤):基线探针必须 OK,缺口探针必须 FAIL'
 fi

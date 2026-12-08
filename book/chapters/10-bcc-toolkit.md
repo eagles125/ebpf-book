@@ -241,6 +241,7 @@ command -v execsnoop; command -v execsnoop-bpfcc
 
 ```console
 $ /usr/sbin/execsnoop-bpfcc --ebpf          # 本机非 root 实测输出(摘录;完整 131 行)
+……
 #include <uapi/linux/ptrace.h>
 #include <linux/sched.h>
 #include <linux/fs.h>
@@ -259,7 +260,7 @@ int syscall__execve(struct pt_regs *ctx,
 
 ### 3.1 内嵌 C 写法规则
 
-**规则一:include 以「够用」为限。** execsnoop 抽出的源码头三行是 `uapi/linux/ptrace.h` + `linux/sched.h` + `linux/fs.h`(`execsnoop-bpfcc:103`–`:105`)。本机实测把 include 边界量了出来:`uapi/linux/ptrace.h` 单独编译通过,加 `linux/sched.h` 仍通过,加 `linux/fs.h` 即失败,`net/sock.h` 单独也失败(include 链拉入 `ns_common.h`)。本章自定义程序(§7)与练习的 include 集合因此以 `ptrace.h`+`sched.h` 为限,`fs.h`/`net/sock.h` 只出现在缺口探针语境。
+**规则一:include 以「够用」为限。** bpf_text 字面量头三行是 `uapi/linux/ptrace.h` + `linux/sched.h` + `linux/fs.h`(`execsnoop-bpfcc:103`–`:105`)。本机实测把 include 边界量了出来:`uapi/linux/ptrace.h` 单独编译通过,加 `linux/sched.h` 仍通过,加 `linux/fs.h` 即失败,`net/sock.h` 单独也失败(include 链拉入 `ns_common.h`)。本章自定义程序(§7)与练习的 include 集合因此以 `ptrace.h`+`sched.h` 为限,`fs.h`/`net/sock.h` 只出现在缺口探针语境。
 
 **规则二:`BPF_*` 宏声明 map 与事件通道。** 这些宏不是内核 C 的一部分,而是 BCC 前端在编译前展开的声明语法:`BPF_PERF_OUTPUT(events);`(`execsnoop-bpfcc:124`)声明 perf buffer 事件通道——对应第 9 章「9. 捕获进程打开文件信息 perf_event 篇」的 `BPF_MAP_TYPE_PERF_EVENT_ARRAY`,只是声明方式从 libbpf 的 `.maps` 段换成了宏;`BPF_HASH(infotmp, u64, struct val_t);`(`opensnoop-bpfcc:139`)、`BPF_HASH(start, struct start_key);`(`biolatency-bpfcc:108`)、`BPF_HISTOGRAM(dist);`(`biolatency-bpfcc:218`)与 `BPF_ARRAY(extension, ext_val_t, 1);`(`:241`)覆盖 hash、直方图与定长数组三类 map。表名就是宏的参数名,后面 get_table/getitem 靠它对上。
 
