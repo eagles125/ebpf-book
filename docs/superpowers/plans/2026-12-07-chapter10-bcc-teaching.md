@@ -74,9 +74,9 @@ base-ref: 755b55220f9cc196dc09e24ff67ef2ac85b55566
 - Consumes: `/usr/sbin/{execsnoop,opensnoop,biolatency,biosnoop}-bpfcc` 真实源码(行号锚点);Task 1 探针的编译级证据;v6.6.163 树(helper 落锚:`kernel/trace/bpf_trace.c` 的 bpf_probe_read_user_str/bpf_get_current_comm 实现)。
 - Produces: §4「工具走读(一):进程、文件与块 IO」四小节——每件统一四段式(教师视角引入→内嵌 C+Python 侧逐段走读→学生动手(无 root 实测路径+root 预期路径)→检查点);编译级证据标签:**execsnoop=受阻档(fs.h:2434 原文)、opensnoop=通过档(失败点=map 创建 EPERM 原文)、biolatency/biosnoop=受阻档(同 fs.h 原文)**。
 
-- [ ] **Step 1(实施):** 四件逐段走读,每件结构:①教师引入(解决什么问题、常见误区,如 execsnoop 的短命进程逃逸观察)②核心代码走读:内嵌 C 逐段(事件结构字段语义/map 选型原因/探测函数 helper 调用与失败模式)+ Python 侧逐段(BPF(text=) 构造点、attach_kprobe 参数与 get_syscall_fnname 机理——execsnoop :242/:244、opensnoop :387-396 三路 kprobe、biolatency :270-291 与 biosnoop :335-348 的符号兼容分支、选项解析),引 6.6.163 helper 实现行号处钉版本 ③学生动手:命令写全路径(`/usr/sbin/execsnoop-bpfcc -x` 等);无 root 实测路径=实跑真实输出摘录(编译错误原文或 EPERM,「本机非 root 实测输出」标注)+归因一句话;root 预期路径=预期输出示例(标注「预期输出示例/运行级待验证」,格式参照上游 BCC 文档口径)④检查点 2–4 问+提示。
-- [ ] **Step 2(验证):** 行号抽验:正文引用的 /usr/sbin 脚本行号与 sed -n 实测一致(≥8 处登记);grep 该节零禁语、三标注在场;挂载点符号在场证据(/proc/kallsyms 符号名列表)写入动手段;wc -m 留痕(预计 §4 合计 13–16k,超预算时压缩走读引用密度不砍检查点)。
-- [ ] **Step 3(提交):** `git commit -m "docs(ch10): 工具走读上——execsnoop/opensnoop/biolatency/biosnoop"`
+- [x] **Step 1(实施):** 四件逐段走读,每件结构:①教师引入(解决什么问题、常见误区,如 execsnoop 的短命进程逃逸观察)②核心代码走读:内嵌 C 逐段(事件结构字段语义/map 选型原因/探测函数 helper 调用与失败模式)+ Python 侧逐段(BPF(text=) 构造点、attach_kprobe 参数与 get_syscall_fnname 机理——execsnoop :242/:244、opensnoop :387-396 三路 kprobe、biolatency :270-291 与 biosnoop :335-348 的符号兼容分支、选项解析),引 6.6.163 helper 实现行号处钉版本 ③学生动手:命令写全路径(`/usr/sbin/execsnoop-bpfcc -x` 等);无 root 实测路径=实跑真实输出摘录(编译错误原文或 EPERM,「本机非 root 实测输出」标注)+归因一句话;root 预期路径=预期输出示例(标注「预期输出示例/运行级待验证」,格式参照上游 BCC 文档口径)④检查点 2–4 问+提示。
+- [x] **Step 2(验证):** 行号抽验:正文引用的 /usr/sbin 脚本行号与 sed -n 实测一致(≥8 处登记);grep 该节零禁语、三标注在场;挂载点符号在场证据(/proc/kallsyms 符号名列表)写入动手段;wc -m 留痕(预计 §4 合计 13–16k,超预算时压缩走读引用密度不砍检查点)。
+- [x] **Step 3(提交):** `git commit -m "docs(ch10): 工具走读上——execsnoop/opensnoop/biolatency/biosnoop"`
 
 ### Task 4: 工具走读 下——tcpconnect/tcptracer + 全链可视化(矩阵 263 后两件+266)
 
